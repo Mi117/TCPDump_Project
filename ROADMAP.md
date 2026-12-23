@@ -10,13 +10,9 @@
 - [x] Initial repository setup
 - [x] CI: shellcheck lint + script tests on every push
 - [x] Filter presets (SSH, HTTP/HTTPS, DNS) in `src/logger.sh`
+- [x] Live capture statistics / summary reports in `src/logger.sh`
 
 ## Next — upcoming iterations (next months)
-
-### Iteration 2 — Observability
-
-### Iteration 2 — Observability
-- [ ] Live capture statistics / summary reports
 
 ### Iteration 3 — UX
 - [ ] Interactive CLI menu (TUI)
@@ -26,6 +22,27 @@
 
 ### Iteration 5 — Operations
 - [ ] Install / packaging script (single-command setup)
+
+## Future — Modern cybersecurity roadmap
+
+### Agent-ready & safety
+- [ ] `--dry-run` e output JSON/JSONL strutturato
+- [ ] Codici di uscita stabili e schema machine-readable (`docs/tool-schema.json`)
+- [ ] Safe-by-default (allowlist preset, modalità raw filter esplicita)
+- [ ] Audit log locale delle azioni di cattura
+
+### Background monitoring
+- [ ] Sessioni di cattura: start/stop/status/tail
+- [ ] Policy di retention/rotazione e servizio systemd utente
+
+### Detection & response
+- [ ] Rilevamenti basati su regole (SSH brute force, port scan, anomalie DNS, beaconing)
+- [ ] Alert JSONL con evidenze e azioni consigliate
+- [ ] Export "evidence bundle" (pcap + report + alert)
+
+### Ecosystem integration
+- [ ] Export SIEM/CSV/JSON
+- [ ] Integrazioni opzionali Zeek/Suricata/Wireshark
 
 ## Ideas
 

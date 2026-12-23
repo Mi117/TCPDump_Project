@@ -39,7 +39,7 @@ TCPDump_Project/
 
 | Component | Role |
 |---|---|
-| `src/logger.sh` | Single entry point: interface, filter/preset, output, rotation, packet count, SSL key path |
+| `src/logger.sh` | Single entry point: interface, filter/preset, output, rotation, packet count, SSL key path, live stats, summary report |
 | `scripts/*.sh` | Original task scripts kept as coursework evidence |
 | `config/logger.conf.example` | Defaults ready to be loaded by future config support |
 | `tests/test_scripts.sh` | `bash -n` syntax checks (+ shellcheck when available) |
@@ -50,6 +50,8 @@ TCPDump_Project/
 ```text
 user -> src/logger.sh -> tcpdump -> *.pcap
                                \-> sslkeys.log (TLS keys)
+                               \-> stats monitor (--stats-interval) -> stderr
+                               \-> summary report (--summary)         -> stdout/file
                                           |
                                      Wireshark (decrypt)
 ```
@@ -59,6 +61,9 @@ user -> src/logger.sh -> tcpdump -> *.pcap
 - **Filter presets:** implemented via `--preset` / `preset_filter()` in `src/logger.sh`.
   Available presets: `ssh`, `http`, `https`, `http-https` (`web`), `dns`. New presets
   are added by extending `preset_filter()` and updating help/docs.
+- **Observability (stats + summary):** `--stats-interval`, `--summary`, `--summary-file`,
+  `--summary-format` in `src/logger.sh`. Live stats monitor runs as a background loop
+  during capture; summary report is generated on capture end or signal (SIGINT/SIGTERM).
 - **Config file loading:** source `config/logger.conf` when present.
 - **UI layer:** a TUI (dialog/whiptail) or web dashboard can call
   `src/logger.sh` as a backend, keeping capture logic in one place.

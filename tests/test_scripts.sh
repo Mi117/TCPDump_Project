@@ -74,4 +74,32 @@ else
     echo "OK   logger.sh rejects invalid preset"
 fi
 
+if bash "$ROOT/src/logger.sh" --help | grep -q -- "--stats-interval"; then
+    echo "OK   logger.sh --help mentions --stats-interval"
+else
+    echo "FAIL logger.sh --help missing --stats-interval"
+    FAILED=1
+fi
+
+if bash "$ROOT/src/logger.sh" --help | grep -q -- "--summary"; then
+    echo "OK   logger.sh --help mentions --summary"
+else
+    echo "FAIL logger.sh --help missing --summary"
+    FAILED=1
+fi
+
+if bash "$ROOT/src/logger.sh" --stats-interval abc 2>/dev/null; then
+    echo "FAIL logger.sh accepted invalid --stats-interval"
+    FAILED=1
+else
+    echo "OK   logger.sh rejects invalid --stats-interval"
+fi
+
+if bash "$ROOT/src/logger.sh" --summary-format nope 2>/dev/null; then
+    echo "FAIL logger.sh accepted invalid --summary-format"
+    FAILED=1
+else
+    echo "OK   logger.sh rejects invalid --summary-format"
+fi
+
 exit "$FAILED"

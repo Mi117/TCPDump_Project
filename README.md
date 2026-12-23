@@ -46,6 +46,8 @@ Build a Logging Tool"* coursework:
 - **Unified logging CLI** — `src/logger.sh` wraps tcpdump: interface, filter/preset
   (SSH, HTTP/HTTPS, DNS), output, packet count, time/size rotation and TLS key logging
   in one command.
+- **Live stats & summary report** — `--stats-interval` per statistiche live durante la
+  cattura; `--summary` / `--summary-file` per report di riepilogo (text o JSON).
 - **Task scripts** — the original course scripts, cleaned up and linted.
 - **Safe by default** — capture files and key logs are ignored by git.
 - **Documented** — architecture and usage guides in `docs/`.
@@ -119,6 +121,11 @@ chmod +x src/logger.sh scripts/*.sh tests/*.sh
 ./src/logger.sh --preset ssh -o ssh.pcap
 ./src/logger.sh --preset http-https -i eth0 -o web.pcap
 ./src/logger.sh --preset dns -f "host 8.8.8.8" -o dns.pcap
+
+# Live stats & summary report (Iteration 2)
+./src/logger.sh --preset dns --stats-interval 5 -o dns.pcap
+./src/logger.sh --preset ssh --summary -o ssh.pcap
+./src/logger.sh -i eth0 -f "port 443" --stats-interval 2 --summary-file report.txt -o https.pcap
 ```
 
 | Flag | Meaning |
@@ -126,6 +133,10 @@ chmod +x src/logger.sh scripts/*.sh tests/*.sh
 | `-i, --interface IFACE` | interface to capture on (default `any`) |
 | `-f, --filter EXPR` | tcpdump/BPF filter expression |
 | `-p, --preset NAME` | filter preset: `ssh`, `http`, `https`, `http-https` (`web`), `dns` |
+| `--stats-interval SEC` | live capture stats every SEC seconds (0 = off) |
+| `--summary` | print capture summary report at the end |
+| `--summary-file PATH` | write summary report to PATH |
+| `--summary-format FORMAT` | `text` | `json` (default: `text`) |
 | `-o, --output FILE` | output pcap (default `capture.pcap`) |
 | `-t, --rotate-time SEC` | rotate every `SEC` seconds (`0` = off) |
 | `-s, --rotate-size MB` | rotate after `MB` megabytes (`0` = off) |
@@ -303,10 +314,31 @@ Client Hello / Server Hello, cipher suites, handshake messages with the SNI visi
 ## Roadmap
 
 - [x] Filter presets (SSH, HTTP/HTTPS, DNS)
-- [ ] Live capture statistics / summary reports
+- [x] Live capture statistics / summary reports
 - [ ] Interactive CLI (TUI)
 - [ ] Web dashboard to manage captures
 - [ ] Installer / packaging script
+
+### Future — Modern cybersecurity roadmap
+
+**Agent-ready & safety**
+- [ ] `--dry-run` e output JSON/JSONL strutturato
+- [ ] Codici di uscita stabili e schema machine-readable (`docs/tool-schema.json`)
+- [ ] Safe-by-default (allowlist preset, modalità raw filter esplicita)
+- [ ] Audit log locale delle azioni di cattura
+
+**Background monitoring**
+- [ ] Sessioni di cattura: start/stop/status/tail
+- [ ] Policy di retention/rotazione e servizio systemd utente
+
+**Detection & response**
+- [ ] Rilevamenti basati su regole (SSH brute force, port scan, anomalie DNS, beaconing)
+- [ ] Alert JSONL con evidenze e azioni consigliate
+- [ ] Export "evidence bundle" (pcap + report + alert)
+
+**Ecosystem integration**
+- [ ] Export SIEM/CSV/JSON
+- [ ] Integrazioni opzionali Zeek/Suricata/Wireshark
 
 ## Notes and safety
 

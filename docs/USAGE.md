@@ -43,6 +43,29 @@ chmod +x src/logger.sh
 
 > Nota: se usi `--preset` insieme a `-f/--filter`, i due filtri vengono combinati con `and`.
 
+### Live stats e summary report (Iteration 2)
+
+`logger.sh` può mostrare statistiche live durante la cattura e generare un report di riepilogo al termine:
+
+```bash
+# Statistiche live ogni 5 secondi
+./src/logger.sh --preset dns --stats-interval 5 -o dns.pcap
+
+# Report di riepilogo a fine cattura
+./src/logger.sh --preset ssh --summary -o ssh.pcap
+
+# Statistiche live + report scritto su file
+./src/logger.sh -i eth0 -f "port 443" --stats-interval 2 --summary-file report.txt -o https.pcap
+
+# Report in formato JSON (utile per automazione/agenti AI)
+./src/logger.sh --preset http-https --summary --summary-format json --summary-file report.json -o web.pcap
+```
+
+- Le statistiche live mostrano: tempo trascorso, dimensione file attuale, velocità di crescita (byte/s).
+- Il summary report include: interfaccia, filtro, preset, durata, dimensione, conteggio pacchetti (best effort), top IP sorgenti e porte destinazione.
+- Se `tshark` è installato, il report include anche l'gerarchia dei protocolli.
+- I report sono utili per l'analisi post-cattura e per l'integrazione con agenti AI/SIEM.
+
 ### Options
 
 | Flag | Meaning |
@@ -50,6 +73,10 @@ chmod +x src/logger.sh
 | `-i, --interface IFACE` | interface (default `any`) |
 | `-f, --filter EXPR` | tcpdump filter expression |
 | `-p, --preset NAME` | filter preset: `ssh`, `http`, `https`, `http-https` (`web`), `dns` |
+| `--stats-interval SEC` | print live capture stats every SEC seconds (0 = off) |
+| `--summary` | print a capture summary report at the end |
+| `--summary-file PATH` | write summary report to PATH (implies `--summary`) |
+| `--summary-format FORMAT` | summary format: `text` | `json` (default: `text`) |
 | `-o, --output FILE` | output pcap (default `capture.pcap`) |
 | `-t, --rotate-time SEC` | rotate every SEC seconds (0 = off) |
 | `-s, --rotate-size MB` | rotate after MB megabytes (0 = off) |

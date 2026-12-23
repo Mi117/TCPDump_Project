@@ -13,5 +13,17 @@ COUNT=0
 # Optional filter preset (ssh|http|https|http-https|dns). Leave empty to use FILTER only.
 PRESET=
 
+# Live stats interval in seconds (0 = off)
+STATS_INTERVAL=0
+
+# Generate summary report at end (0 = off, 1 = on)
+SUMMARY=0
+
+# Summary output file (leave empty to print to stdout)
+SUMMARY_FILE=
+
+# Summary format: text|json
+SUMMARY_FORMAT=text
+
 # Path used for TLS key extraction (SSLKEYLOGFILE)
 SSL_KEYS=/home/kali/tcpdump_project/sslkeys.log
