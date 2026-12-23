@@ -21,6 +21,7 @@ Capture network traffic with tcpdump.
 Options:
   -i, --interface IFACE      Interface to capture on (default: any)
   -f, --filter EXPR          tcpdump filter (e.g. "port 22", "host 1.2.3.4")
+  -p, --preset NAME          Filter preset: ssh | http | https | http-https | dns
   -o, --output FILE          Output pcap file (default: capture.pcap)
   -t, --rotate-time SEC      Rotate output every SEC seconds (default: 600, 0 = off)
   -s, --rotate-size MB       Rotate output after MB megabytes (default: 2, 0 = off)
@@ -29,11 +30,21 @@ Options:
   -D, --list-interfaces      List available interfaces and exit
   -h, --help                 Show this help
 
+Presets:
+  ssh        SSH traffic          (port 22)
+  http       HTTP traffic         (port 80)
+  https      HTTPS traffic        (port 443)
+  http-https HTTP + HTTPS traffic (port 80 or port 443)  [alias: web]
+  dns        DNS traffic          (port 53)
+
 Examples:
   $PROG -i eth0 -f "port 443" -o https.pcap
   $PROG -c 10 -f "host 10.0.2.15" -o watchdog.pcap
   $PROG -f "port 22" -t 600 -s 2 -o proof.pcap
   $PROG -k /home/kali/tcpdump_project/sslkeys.log -f "host example.com"
+  $PROG --preset ssh -o ssh.pcap
+  $PROG --preset http-https -i eth0 -o web.pcap
+  $PROG --preset dns -f "host 8.8.8.8" -o dns.pcap
 EOF
 }
 
@@ -44,11 +55,27 @@ ROTATE_TIME=600
 ROTATE_SIZE=2
 COUNT=0
 SSL_KEYS=""
+PRESET=""
+
+preset_filter() {
+    case "$1" in
+        ssh)            echo "port 22" ;;
+        http)           echo "port 80" ;;
+        https)          echo "port 443" ;;
+        http-https|web) echo "port 80 or port 443" ;;
+        dns)            echo "port 53" ;;
+        *)
+            echo "error: unknown preset '$1' (available: ssh, http, https, http-https, dns)" >&2
+            return 1
+            ;;
+    esac
+}
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -i|--interface)      INTERFACE="$2"; shift 2 ;;
         -f|--filter)         FILTER="$2"; shift 2 ;;
+        -p|--preset)         PRESET="$2"; shift 2 ;;
         -o|--output)         OUTPUT="$2"; shift 2 ;;
         -t|--rotate-time)    ROTATE_TIME="$2"; shift 2 ;;
         -s|--rotate-size)    ROTATE_SIZE="$2"; shift 2 ;;
@@ -59,6 +86,16 @@ while [[ $# -gt 0 ]]; do
         *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
     esac
 done
+
+if [[ -n "$PRESET" ]]; then
+    PRESET_EXPR="$(preset_filter "$PRESET")" || exit 1
+    if [[ -n "$FILTER" ]]; then
+        FILTER="($PRESET_EXPR) and ($FILTER)"
+    else
+        FILTER="$PRESET_EXPR"
+    fi
+    echo "[*] Preset: $PRESET -> $PRESET_EXPR"
+fi
 
 if ! command -v tcpdump >/dev/null 2>&1; then
     echo "error: tcpdump is not installed" >&2

@@ -39,7 +39,7 @@ TCPDump_Project/
 
 | Component | Role |
 |---|---|
-| `src/logger.sh` | Single entry point: interface, filter, output, rotation, packet count, SSL key path |
+| `src/logger.sh` | Single entry point: interface, filter/preset, output, rotation, packet count, SSL key path |
 | `scripts/*.sh` | Original task scripts kept as coursework evidence |
 | `config/logger.conf.example` | Defaults ready to be loaded by future config support |
 | `tests/test_scripts.sh` | `bash -n` syntax checks (+ shellcheck when available) |
@@ -56,7 +56,9 @@ user -> src/logger.sh -> tcpdump -> *.pcap
 
 ## Extension points
 
-- **Filter presets:** add flags to `src/logger.sh` (e.g. `--preset ssh`).
+- **Filter presets:** implemented via `--preset` / `preset_filter()` in `src/logger.sh`.
+  Available presets: `ssh`, `http`, `https`, `http-https` (`web`), `dns`. New presets
+  are added by extending `preset_filter()` and updating help/docs.
 - **Config file loading:** source `config/logger.conf` when present.
 - **UI layer:** a TUI (dialog/whiptail) or web dashboard can call
   `src/logger.sh` as a backend, keeping capture logic in one place.

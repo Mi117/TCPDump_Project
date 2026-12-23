@@ -9,11 +9,11 @@
 - [x] Visual walkthrough (screenshots)
 - [x] Initial repository setup
 - [x] CI: shellcheck lint + script tests on every push
+- [x] Filter presets (SSH, HTTP/HTTPS, DNS) in `src/logger.sh`
 
 ## Next — upcoming iterations (next months)
 
-### Iteration 1 — Usability
-- [ ] Add filter presets (SSH, HTTP/HTTPS, DNS, custom sets) to `src/logger.sh`
+### Iteration 2 — Observability
 
 ### Iteration 2 — Observability
 - [ ] Live capture statistics / summary reports

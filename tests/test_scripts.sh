@@ -58,4 +58,20 @@ else
     echo "shellcheck not installed - skipped"
 fi
 
+echo
+echo "== smoke checks =="
+if bash "$ROOT/src/logger.sh" --help | grep -q -- "--preset"; then
+    echo "OK   logger.sh --help mentions --preset"
+else
+    echo "FAIL logger.sh --help missing --preset"
+    FAILED=1
+fi
+
+if bash "$ROOT/src/logger.sh" --preset invalid 2>/dev/null; then
+    echo "FAIL logger.sh accepted invalid preset"
+    FAILED=1
+else
+    echo "OK   logger.sh rejects invalid preset"
+fi
+
 exit "$FAILED"

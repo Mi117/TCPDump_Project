@@ -43,8 +43,9 @@ Build a Logging Tool"* coursework:
 
 ## Features
 
-- **Unified logging CLI** — `src/logger.sh` wraps tcpdump: interface, filter, output,
-  packet count, time/size rotation and TLS key logging in one command.
+- **Unified logging CLI** — `src/logger.sh` wraps tcpdump: interface, filter/preset
+  (SSH, HTTP/HTTPS, DNS), output, packet count, time/size rotation and TLS key logging
+  in one command.
 - **Task scripts** — the original course scripts, cleaned up and linted.
 - **Safe by default** — capture files and key logs are ignored by git.
 - **Documented** — architecture and usage guides in `docs/`.
@@ -113,12 +114,18 @@ chmod +x src/logger.sh scripts/*.sh tests/*.sh
 
 # List available interfaces
 ./src/logger.sh -D
+
+# Filter presets (Iteration 1)
+./src/logger.sh --preset ssh -o ssh.pcap
+./src/logger.sh --preset http-https -i eth0 -o web.pcap
+./src/logger.sh --preset dns -f "host 8.8.8.8" -o dns.pcap
 ```
 
 | Flag | Meaning |
 |---|---|
 | `-i, --interface IFACE` | interface to capture on (default `any`) |
 | `-f, --filter EXPR` | tcpdump/BPF filter expression |
+| `-p, --preset NAME` | filter preset: `ssh`, `http`, `https`, `http-https` (`web`), `dns` |
 | `-o, --output FILE` | output pcap (default `capture.pcap`) |
 | `-t, --rotate-time SEC` | rotate every `SEC` seconds (`0` = off) |
 | `-s, --rotate-size MB` | rotate after `MB` megabytes (`0` = off) |
@@ -295,7 +302,7 @@ Client Hello / Server Hello, cipher suites, handshake messages with the SNI visi
 
 ## Roadmap
 
-- [ ] Filter presets (SSH, HTTP/HTTPS, DNS)
+- [x] Filter presets (SSH, HTTP/HTTPS, DNS)
 - [ ] Live capture statistics / summary reports
 - [ ] Interactive CLI (TUI)
 - [ ] Web dashboard to manage captures

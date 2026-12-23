@@ -35,7 +35,13 @@ chmod +x src/logger.sh
 
 # List interfaces
 ./src/logger.sh -D
-```
+
+# Filter presets (Iteration 1)
+./src/logger.sh --preset ssh -o ssh.pcap
+./src/logger.sh --preset http-https -i eth0 -o web.pcap
+./src/logger.sh --preset dns -f "host 8.8.8.8" -o dns.pcap
+
+> Nota: se usi `--preset` insieme a `-f/--filter`, i due filtri vengono combinati con `and`.
 
 ### Options
 
@@ -43,6 +49,7 @@ chmod +x src/logger.sh
 |---|---|
 | `-i, --interface IFACE` | interface (default `any`) |
 | `-f, --filter EXPR` | tcpdump filter expression |
+| `-p, --preset NAME` | filter preset: `ssh`, `http`, `https`, `http-https` (`web`), `dns` |
 | `-o, --output FILE` | output pcap (default `capture.pcap`) |
 | `-t, --rotate-time SEC` | rotate every SEC seconds (0 = off) |
 | `-s, --rotate-size MB` | rotate after MB megabytes (0 = off) |

@@ -10,5 +10,8 @@ ROTATE_TIME=600
 ROTATE_SIZE=2
 COUNT=0
 
+# Optional filter preset (ssh|http|https|http-https|dns). Leave empty to use FILTER only.
+PRESET=
+
 # Path used for TLS key extraction (SSLKEYLOGFILE)
 SSL_KEYS=/home/kali/tcpdump_project/sslkeys.log
