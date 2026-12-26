@@ -7,6 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-26
+
+Adds a one-click "try it" path: an instant, safe browser sandbox (GitHub Pages) and a
+real Linux sandbox in GitHub Codespaces, both reachable from README and demo buttons.
+
+### Added
+
+- **Instant browser sandbox (`demo/`, GitHub Pages)** — <https://mi117.github.io/TCPDump_Project/>:
+  a static, dependency-free site (no CDN, no backend, no inline scripts; CSP
+  `connect-src 'none'`) that launches with one click and boots a simulated workspace.
+  - **Web Dashboard** tab mirroring `src/web/`: new-capture form with the same validation
+    rules, dry-run command preview, start/stop/remove sessions with streaming tcpdump-style
+    packets and `[stats]` lines, captured-file table with text/JSON summary
+    (`--report-from`), download (valid classic libpcap files built in the browser) and
+    delete, plus two seeded demo captures.
+  - **Terminal · CLI** tab supporting `--help`, `--dry-run` (presets, filters, rotation,
+    stats interval, TLS key path), `--list-interfaces`, `--report-from` (text/JSON),
+    `--web`, `--menu` and `clear`.
+  - **Interactive TUI** tab mirroring `src/menu.sh`: capture wizard with live preview, quick
+    presets, live monitor, summary from PCAP, TLS/Wireshark helper, settings, help and exit,
+    driven by clicks or keyboard.
+  - Guided 6-step tour (sticky controls, auto-scroll to each target, skip/explore), skippable
+    boot intro, reset, reduced-motion support, and an install CTA with copyable commands and
+    honest "simulated, no real capture" labelling.
+  - Everything is simulated with in-page timers; nothing leaves the browser and no real
+    traffic is captured.
+- **Real sandbox in GitHub Codespaces (`.devcontainer/`)**: `devcontainer.json` installs
+  `tcpdump` and Python 3 (`setup.sh`), starts the real `src/logger.sh --web` dashboard on
+  `127.0.0.1:8080` (`start-demo.sh`, idempotent, with health check) and forwards/opens port
+  8080 in the browser; the Codespaces forwarded host name is allow-listed automatically.
+- **`--allowed-host HOST` (repeatable)** for `src/web_dashboard.py` and
+  `src/logger.sh --web`: accept one extra `Host` header value (validated, lowercased) besides
+  the loopback names, so the loopback-bound dashboard works behind port forwarders such as
+  `<codespace>-8080.app.github.dev`.
+- **GitHub Pages workflow** (`.github/workflows/pages.yml`) deploying `demo/` on pushes to
+  `master` that touch `demo/` or the workflow (plus `workflow_dispatch`).
+- **Tests**: `tests/test_web_dashboard.py` gains
+  `test_11_allowed_hosts_for_forwarded_domains` (allowed forwarded host accepted with and
+  without `:port`, other forwarded hosts and `evil.example` rejected with 403) and an invalid
+  `--allowed-host` startup guard; `tests/test_scripts.sh` checks the demo assets (local
+  scripts/styles only, no network APIs, `node --check` when Node is available), the Pages
+  workflow, `devcontainer.json` wiring and shebang/`bash -n`/shellcheck for
+  `.devcontainer/*.sh`.
+- **Documentation**: `docs/SANDBOX.md`; README hero buttons, "Try it first" section, updated
+  structure tree and options; usage/architecture notes for the sandboxes and
+  `--allowed-host`.
+
+### Changed
+
+- `src/web_dashboard.py` version bumped to `1.1.0` (reported by `--version` and `/api/state`);
+  the demo landing page and footer now reference `v1.1.0`.
+
 ## [1.0.0] - 2026-12-26
 
 First tagged release, completing the first four roadmap iterations: the unified
@@ -86,5 +138,6 @@ interactive terminal UI and the local web dashboard.
   read, so text and JSON reports are always produced. This fixes the smoke checks
   failing on Linux CI runners where `tcpdump` is installed.
 
-[Unreleased]: https://github.com/Mi117/TCPDump_Project/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Mi117/TCPDump_Project/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Mi117/TCPDump_Project/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Mi117/TCPDump_Project/releases/tag/v1.0.0

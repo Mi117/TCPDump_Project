@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Try TCPDump_Project in a safe one-click browser sandbox: simulated network capture dashboard, CLI and interactive TUI. Then download and run the full tcpdump toolkit on Linux.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Try TCPDump_Project — Interactive Sandbox</title>
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<a class="skip-link" href="#try">Skip to the sandbox</a>
+
+<header class="site-header">
+  <a class="site-brand" href="./" aria-label="TCPDump_Project home">
+    <span class="brand-mark brand-mark-sm" aria-hidden="true"></span>
+    <span>TCPDump_Project</span>
+  </a>
+  <nav class="site-nav" aria-label="Primary">
+    <a href="#try">Try it</a>
+    <a href="#real-sandbox">Real sandbox</a>
+    <a href="#get-full-app">Install</a>
+    <a class="nav-gh" href="https://github.com/Mi117/TCPDump_Project" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="badge badge-ok">v1.1.0</span> tcpdump toolkit · CLI · TUI · Web dashboard</p>
+      <h1 id="hero-title">See every packet.<br><span class="grad">Without installing a thing.</span></h1>
+      <p class="lead">TCPDump_Project turns <code>tcpdump</code> into a friendly network logging toolkit: capture presets, live stats, summaries, rotation and TLS key logging — with a Bash CLI, a terminal UI and a local web dashboard.</p>
+      <div class="hero-actions">
+        <button id="btn-launch" class="btn btn-primary btn-xl" type="button"><span class="play" aria-hidden="true">▶</span> Launch Live Sandbox</button>
+        <a class="btn btn-ghost btn-xl" href="https://codespaces.new/Mi117/TCPDump_Project?quickstart=1" target="_blank" rel="noopener">Open Real Sandbox <span class="ext">Codespaces ↗</span></a>
+      </div>
+      <ul class="trust-list">
+        <li>Instant — runs entirely in your browser</li>
+        <li>No signup, no sudo, no commands</li>
+        <li>Simulated traffic — nothing leaves this page</li>
+      </ul>
+    </div>
+
+    <div class="hero-preview" aria-hidden="true">
+      <div class="hp-window">
+        <div class="hp-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="hp-title">sandbox — TCPDump Dashboard</span></div>
+        <div class="hp-body">
+          <div class="hp-line"><span class="hp-prompt">$</span> ./src/logger.sh --web</div>
+          <div class="hp-line hp-dim">[*] Dashboard ready on http://127.0.0.1:8080/</div>
+          <div class="hp-line"><span class="hp-prompt">$</span> ./src/logger.sh --dry-run --preset dns -i eth0</div>
+          <div class="hp-line hp-dim">[*] Preset: dns -&gt; port 53</div>
+          <div class="hp-line hp-dim">[dry-run] Would execute: sudo tcpdump -i eth0 -w dns.pcap -G 600 -C 2 port 53</div>
+          <div class="hp-divider"></div>
+          <div class="hp-cards">
+            <div class="hp-card"><span class="hp-label">LIVE PACKETS</span><strong>1,284</strong><span class="hp-ok">capturing on any</span></div>
+            <div class="hp-card"><span class="hp-label">FILTER</span><strong>https</strong><span class="hp-ok">port 443</span></div>
+            <div class="hp-card"><span class="hp-label">SUMMARY</span><strong>text · json</strong><span class="hp-ok">ready to export</span></div>
+          </div>
+          <pre class="hp-log">12:04:31.104 IP 10.0.2.15.50112 &gt; 93.184.216.34.443: Flags [S], length 0
+12:04:31.158 IP 93.184.216.34.443 &gt; 10.0.2.15.50112: Flags [SA], length 0
+12:04:31.210 IP 10.0.2.15.50112 &gt; 93.184.216.34.443: Flags [PA], length 517
+12:04:31.264 IP 93.184.216.34.443 &gt; 10.0.2.15.50112: Flags [PA], length 1380</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="try" class="sandbox-section" aria-labelledby="sandbox-title">
+    <div id="launch-card" class="launch-card">
+      <div class="launch-left">
+        <span class="badge badge-ok">Safe environment</span>
+        <h2 id="sandbox-title">Try the toolkit in a one-click sandbox</h2>
+        <p>Press Launch and we'll boot a simulated instance: the web dashboard, the CLI and the interactive TUI — pre-wired and ready to explore. Nothing is installed, no commands to type, and no real packets are captured.</p>
+        <div class="launch-actions">
+          <button id="btn-launch-2" class="btn btn-primary btn-lg" type="button"><span class="play" aria-hidden="true">▶</span> Launch Live Sandbox</button>
+          <span class="launch-meta">Takes ~2 seconds · works on any device</span>
+        </div>
+      </div>
+      <pre class="launch-terminal" id="launch-terminal-preview" aria-hidden="true">$ ./src/logger.sh --web
+[sandbox] waiting for launch…
+
+  web dashboard   →  http://127.0.0.1:8080/
+  terminal CLI    →  ./src/logger.sh --help
+  interactive TUI →  ./src/logger.sh --menu
+
+[ready] press Launch Live Sandbox</pre>
+    </div>
+
+    <div id="sandbox" class="sandbox" hidden>
+      <div class="sandbox-bar">
+        <div class="sandbox-id">
+          <span class="brand-mark brand-mark-sm" aria-hidden="true"></span>
+          <div>
+            <strong>TCPDump Sandbox</strong>
+            <span class="sandbox-url">http://127.0.0.1:8080/ · simulated instance</span>
+          </div>
+        </div>
+        <div class="sandbox-meta">
+          <span class="badge badge-ok">sandbox running</span>
+          <span class="badge badge-warn">demo mode · simulated</span>
+        </div>
+        <div class="sandbox-actions">
+          <button id="btn-tour" class="btn btn-tiny" type="button">Guided tour</button>
+          <button id="btn-reset" class="btn btn-tiny" type="button">Reset</button>
+          <a class="btn btn-tiny btn-cta-mini" href="#get-full-app">Get full app ↓</a>
+        </div>
+      </div>
+
+      <div id="boot-screen" class="boot-screen" hidden>
+        <div class="boot-card">
+          <div class="boot-head"><span class="boot-dots" aria-hidden="true"><span></span><span></span><span></span></span><span>sandbox@tcpdump — boot</span></div>
+          <pre id="boot-lines" class="boot-lines" aria-live="polite"></pre>
+          <div class="boot-actions"><button id="btn-boot-skip" class="btn btn-tiny" type="button">Skip intro →</button></div>
+        </div>
+      </div>
+
+      <div id="tour-bar" class="tour-bar" hidden>
+        <div class="tour-top">
+          <span id="tour-step-label" class="tour-step-label">Step 1 of 6</span>
+          <div id="tour-dots" class="tour-dots" aria-hidden="true"></div>
+          <div class="tour-actions">
+            <button id="btn-tour-skip" class="btn btn-tiny" type="button">Skip tour</button>
+            <button id="btn-tour-next" class="btn btn-primary btn-tour" type="button">Next →</button>
+          </div>
+        </div>
+        <p id="tour-text" class="tour-text" aria-live="polite"></p>
+      </div>
+
+      <div class="demo-tabs" role="tablist" aria-label="Sandbox views">
+        <button id="tab-dashboard" class="demo-tab is-active" role="tab" aria-selected="true" aria-controls="panel-dashboard" type="button">Web Dashboard <span class="tab-tag">main tour</span></button>
+        <button id="tab-cli" class="demo-tab" role="tab" aria-selected="false" aria-controls="panel-cli" tabindex="-1" type="button">Terminal · CLI</button>
+        <button id="tab-tui" class="demo-tab" role="tab" aria-selected="false" aria-controls="panel-tui" tabindex="-1" type="button">Interactive TUI</button>
+      </div>
+
+      <!-- ============================ Web dashboard ============================ -->
+      <div id="panel-dashboard" class="demo-panel" role="tabpanel" aria-labelledby="tab-dashboard">
+        <div class="demo-banner"><span>Simulated dashboard · <code>src/web_dashboard.py</code> + <code>src/web/</code></span><span>No real capture runs in this demo</span></div>
+        <div class="topbar">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <div>
+              <h1>TCPDump Dashboard</h1>
+              <p class="sub">Network capture &amp; observability toolkit</p>
+            </div>
+          </div>
+          <div class="topbar-meta">
+            <span id="conn-badge" class="badge badge-ok">live · simulated</span>
+            <span id="dir-badge" class="pill" title="Capture directory">captures/</span>
+          </div>
+        </div>
+
+        <div class="layout">
+          <section class="card form-card" aria-labelledby="new-capture-title">
+            <div class="card-head">
+              <h2 id="new-capture-title">New capture</h2>
+              <span class="hint">runs <code>src/logger.sh</code></span>
+            </div>
+            <form id="capture-form" novalidate autocomplete="off">
+              <div class="grid-2">
+                <label class="field" for="f-interface">
+                  <span>Interface</span>
+                  <input id="f-interface" name="interface" list="iface-list" value="any" placeholder="any" spellcheck="false">
+                  <datalist id="iface-list"></datalist>
+                </label>
+                <label class="field" for="f-preset">
+                  <span>Preset</span>
+                  <select id="f-preset" name="preset">
+                    <option value="">Custom filter</option>
+                    <option value="ssh">SSH — port 22</option>
+                    <option value="http">HTTP — port 80</option>
+                    <option value="https" selected>HTTPS — port 443</option>
+                    <option value="http-https">Web — ports 80 + 443</option>
+                    <option value="dns">DNS — port 53</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="field" for="f-filter">
+                <span>Custom filter <em>optional BPF; combined with the preset</em></span>
+                <input id="f-filter" name="filter" placeholder="host 10.0.2.15 and port 443" spellcheck="false">
+              </label>
+
+              <div class="grid-2">
+                <label class="field" for="f-output">
+                  <span>Output file</span>
+                  <input id="f-output" name="output" value="demo-capture.pcap" placeholder="capture.pcap" spellcheck="false">
+                  <em class="field-note">Saved in the capture directory; <code>.pcap</code> is appended if omitted</em>
+                </label>
+                <label class="field" for="f-count">
+                  <span>Stop after N packets <em>0 = unlimited</em></span>
+                  <input id="f-count" name="count" type="number" min="0" step="1" value="0" inputmode="numeric">
+                </label>
+              </div>
+
+              <div class="grid-3">
+                <label class="field" for="f-rotate-time">
+                  <span>Rotate time (s)</span>
+                  <input id="f-rotate-time" type="number" min="0" step="1" value="600" inputmode="numeric">
+                </label>
+                <label class="field" for="f-rotate-size">
+                  <span>Rotate size (MB)</span>
+                  <input id="f-rotate-size" type="number" min="0" step="1" value="2" inputmode="numeric">
+                </label>
+                <label class="field" for="f-stats-interval">
+                  <span>Stats interval (s)</span>
+                  <input id="f-stats-interval" type="number" min="0" step="1" value="2" inputmode="numeric">
+                </label>
+              </div>
+
+              <label class="field" for="f-ssl-keys">
+                <span>SSL key log path <em>optional TLS decryption; path stays in the local logger</em></span>
+                <input id="f-ssl-keys" name="ssl_keys" placeholder="/home/kali/sslkeys.log" spellcheck="false">
+              </label>
+
+              <label class="check" for="f-overwrite">
+                <input id="f-overwrite" type="checkbox">
+                <span>Overwrite an existing output file</span>
+              </label>
+
+              <div class="form-actions">
+                <button type="button" id="btn-preview" class="btn btn-ghost">Preview command</button>
+                <button type="submit" id="btn-start" class="btn btn-primary">Start capture</button>
+              </div>
+
+              <p id="form-error" class="form-error" role="alert" hidden></p>
+
+              <div id="preview-box" class="preview" hidden>
+                <div class="preview-head">
+                  <span>Dry-run preview</span>
+                  <button type="button" class="btn btn-tiny" id="preview-close">Close</button>
+                </div>
+                <pre id="preview-text"></pre>
+              </div>
+            </form>
+          </section>
+
+          <section class="card sessions-card" id="sessions-card" aria-labelledby="sessions-title">
+            <div class="card-head">
+              <h2 id="sessions-title">Sessions</h2>
+              <span id="sessions-count" class="count-pill">0</span>
+            </div>
+            <div id="sessions-list" class="sessions-list">
+              <p class="empty">No captures yet. Configure one on the left, or preview the command first.</p>
+            </div>
+          </section>
+
+          <section class="card captures-card" aria-labelledby="captures-title">
+            <div class="card-head">
+              <h2 id="captures-title">Captured files</h2>
+              <span class="hint">in the capture directory</span>
+            </div>
+            <div class="table-wrap">
+              <table class="captures-table">
+                <thead>
+                  <tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Modified</th><th scope="col" class="actions-col">Actions</th></tr>
+                </thead>
+                <tbody id="captures-body"></tbody>
+              </table>
+              <p id="captures-empty" class="empty" hidden>No capture files yet.</p>
+            </div>
+
+            <div id="summary-panel" class="summary-panel" hidden>
+              <div class="summary-head">
+                <div class="summary-title-wrap">
+                  <strong id="summary-title">Summary</strong>
+                  <span id="summary-meta" class="hint"></span>
+                </div>
+                <div class="summary-controls">
+                  <div class="seg" role="group" aria-label="Summary format">
+                    <button type="button" class="seg-btn is-active" id="summary-text-btn">Text</button>
+                    <button type="button" class="seg-btn" id="summary-json-btn">JSON</button>
+                  </div>
+                  <button type="button" class="btn btn-tiny" id="summary-close">Close</button>
+                </div>
+              </div>
+              <pre id="summary-output" class="summary-output"></pre>
+            </div>
+          </section>
+        </div>
+
+        <footer class="footer">
+          <span>TCPDump Sandbox · simulated dashboard v1.1.0 · no data leaves this browser · <a href="#get-full-app">Run the real app ↓</a></span>
+        </footer>
+      </div>
+
+      <!-- ============================ Terminal CLI ============================ -->
+      <div id="panel-cli" class="demo-panel" role="tabpanel" aria-labelledby="tab-cli" hidden>
+        <div class="surface-head">
+          <div>
+            <h2>Unified logging CLI — <code>src/logger.sh</code></h2>
+            <p>The real Bash CLI wrapped around tcpdump. In this sandbox the same commands run against simulated data — try the buttons or type a command yourself.</p>
+          </div>
+        </div>
+        <div class="terminal">
+          <div class="terminal-head">
+            <span class="boot-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span class="terminal-title">sandbox@linux: ~/TCPDump_Project</span>
+            <button id="btn-cli-clear" class="btn btn-tiny" type="button">Clear</button>
+          </div>
+          <pre id="cli-output" class="terminal-output" tabindex="0" aria-label="Simulated CLI output"></pre>
+          <form id="cli-form" class="terminal-input-row" autocomplete="off">
+            <label class="prompt" for="cli-input">sandbox@linux:~/TCPDump_Project$</label>
+            <input id="cli-input" class="terminal-input" type="text" placeholder="./src/logger.sh --dry-run --preset ssh -o ssh.pcap" spellcheck="false" autocapitalize="off">
+            <button class="btn btn-primary btn-run" type="submit">Run</button>
+          </form>
+        </div>
+        <div class="chip-row" id="cli-chips" aria-label="Quick commands">
+          <button type="button" class="chip" data-cmd="./src/logger.sh --help">--help</button>
+          <button type="button" class="chip" data-cmd="./src/logger.sh --dry-run --preset dns -i eth0 -o dns.pcap">--dry-run --preset dns</button>
+          <button type="button" class="chip" data-cmd="./src/logger.sh --dry-run --preset https --stats-interval 5 --summary -o web.pcap">--dry-run --preset https</button>
+          <button type="button" class="chip" data-cmd="./src/logger.sh -D">--list-interfaces</button>
+          <button type="button" class="chip" data-cmd="./src/logger.sh --report-from dns-sandbox.pcap">--report-from dns-sandbox.pcap</button>
+          <button type="button" class="chip" data-cmd="./src/logger.sh --web">--web</button>
+          <button type="button" class="chip" data-cmd="./src/logger.sh --menu">--menu</button>
+        </div>
+        <p class="surface-note">Sandbox supports <code>--help</code>, <code>--dry-run</code> (all presets, filters, rotation, stats, TLS keys), <code>--list-interfaces</code>, <code>--report-from FILE</code>, <code>--web</code> and <code>--menu</code>. Real packet capture needs Linux + tcpdump.</p>
+      </div>
+
+      <!-- ============================ TUI ============================ -->
+      <div id="panel-tui" class="demo-panel" role="tabpanel" aria-labelledby="tab-tui" hidden>
+        <div class="surface-head">
+          <div>
+            <h2>Interactive CLI menu — <code>src/menu.sh</code></h2>
+            <p>A keyboard-driven terminal UI in pure Bash + ANSI. Click an item or use <kbd>↑</kbd>/<kbd>↓</kbd>, <kbd>j</kbd>/<kbd>k</kbd>, <kbd>Enter</kbd> and <kbd>1</kbd>–<kbd>8</kbd> — press <kbd>q</kbd> or <kbd>Esc</kbd> to go back.</p>
+          </div>
+        </div>
+        <div class="tui-frame">
+          <div class="tui-top"><span>TCPDump Logger — Interactive Menu</span><span class="tui-hint">simulated TUI</span></div>
+          <div id="tui-screen" class="tui-screen" tabindex="0" aria-label="Simulated TUI menu. Use arrow keys and Enter."></div>
+        </div>
+        <p class="surface-note">The TUI only builds an argv array (never <code>eval</code>) and hands execution to <code>src/logger.sh</code>. Demo selections open in the Web Dashboard tab.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="real-sandbox" class="real-strip" aria-labelledby="real-title">
+    <div class="real-copy">
+      <span class="badge badge-indigo">Real capture, zero setup</span>
+      <h2 id="real-title">Want the real tcpdump? Open a safe Linux sandbox.</h2>
+      <p>The Codespaces button starts an isolated Ubuntu container with <code>tcpdump</code> installed and the real web dashboard already running. Captures stay inside the disposable container and only see its own network traffic — perfect for exploring without touching your own machine.</p>
+      <ul class="real-list">
+        <li>Auto-installs <code>tcpdump</code> and starts <code>./src/logger.sh --web</code></li>
+        <li>Dashboard opens automatically on a private forwarded port</li>
+        <li>Everything is deleted when you stop the Codespace</li>
+      </ul>
+    </div>
+    <div class="real-actions">
+      <a class="btn btn-primary btn-lg" href="https://codespaces.new/Mi117/TCPDump_Project?quickstart=1" target="_blank" rel="noopener">Open Real Sandbox in Codespaces <span aria-hidden="true">↗</span></a>
+      <span class="hint">Needs a GitHub account · boots in about a minute · free monthly Codespaces quota applies</span>
+      <a class="hint real-docs-link" href="https://github.com/Mi117/TCPDump_Project/blob/master/docs/SANDBOX.md" target="_blank" rel="noopener">How the sandboxes work — <code>docs/SANDBOX.md</code> ↗</a>
+    </div>
+  </section>
+
+  <section id="get-full-app" class="cta-section" aria-labelledby="cta-title">
+    <div class="section-head">
+      <span class="badge badge-ok">Ready for the real thing?</span>
+      <h2 id="cta-title">Download and run the full application</h2>
+      <p>Three steps on a Linux machine (or WSL2 / a VM). Real capture needs <code>tcpdump</code> and <code>sudo</code>; the web dashboard additionally needs Python 3.8+.</p>
+    </div>
+
+    <div class="steps-grid">
+      <article class="step-card">
+        <span class="step-num">1</span>
+        <h3>Download the code</h3>
+        <p>Clone the repository or grab the latest release archive from GitHub.</p>
+        <div class="copy-block">
+          <pre><code id="cmd-1">git clone https://github.com/Mi117/TCPDump_Project.git
+cd TCPDump_Project</code></pre>
+          <button class="btn btn-tiny copy-btn" type="button" data-copy-target="cmd-1">Copy</button>
+        </div>
+      </article>
+
+      <article class="step-card">
+        <span class="step-num">2</span>
+        <h3>Install dependencies</h3>
+        <p>Install the capture engine and Python, then mark the scripts executable.</p>
+        <div class="copy-block">
+          <pre><code id="cmd-2">sudo apt update && sudo apt install -y tcpdump python3
+chmod +x src/logger.sh src/menu.sh scripts/*.sh tests/*.sh</code></pre>
+          <button class="btn btn-tiny copy-btn" type="button" data-copy-target="cmd-2">Copy</button>
+        </div>
+      </article>
+
+      <article class="step-card">
+        <span class="step-num">3</span>
+        <h3>Run it on your machine</h3>
+        <p>Explore the CLI, launch the interactive TUI or open the web dashboard.</p>
+        <div class="copy-block">
+          <pre><code id="cmd-3">./src/logger.sh --help
+./src/logger.sh --menu      # interactive TUI
+./src/logger.sh --web       # dashboard → http://127.0.0.1:8080/</code></pre>
+          <button class="btn btn-tiny copy-btn" type="button" data-copy-target="cmd-3">Copy</button>
+        </div>
+      </article>
+    </div>
+
+    <div class="cta-actions">
+      <a class="btn btn-primary btn-lg" href="https://github.com/Mi117/TCPDump_Project/releases/tag/v1.1.0" target="_blank" rel="noopener">Download release v1.1.0 <span aria-hidden="true">↗</span></a>
+      <a class="btn btn-ghost btn-lg" href="https://github.com/Mi117/TCPDump_Project" target="_blank" rel="noopener">View source on GitHub <span aria-hidden="true">↗</span></a>
+      <a class="btn btn-ghost btn-lg" href="https://github.com/Mi117/TCPDump_Project/blob/master/docs/USAGE.md" target="_blank" rel="noopener">Read the docs <span aria-hidden="true">↗</span></a>
+    </div>
+
+    <p class="cta-note"><strong>Honest note:</strong> this browser sandbox simulates tcpdump output and never captures real traffic. For real captures run the tool on Linux (or WSL2 / a VM) with <code>tcpdump</code> and <code>sudo</code>, or use the Codespaces sandbox above. The dashboard starts captures with <code>sudo tcpdump</code>, so either allow passwordless sudo for <code>tcpdump</code> or start the dashboard with <code>sudo</code> on a machine you own or are authorised to monitor.</p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <span>TCPDump_Project v1.1.0 · MIT © 2026 Michele Filandro (Mi117)</span>
+  <nav aria-label="Footer">
+    <a href="https://github.com/Mi117/TCPDump_Project" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://github.com/Mi117/TCPDump_Project/releases/tag/v1.1.0" target="_blank" rel="noopener">Release</a>
+    <a href="https://github.com/Mi117/TCPDump_Project/blob/master/README.md" target="_blank" rel="noopener">README</a>
+    <a href="#try">Try again</a>
+  </nav>
+</footer>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="./sample-data.js" defer></script>
+<script src="./pcap.js" defer></script>
+<script src="./core.js" defer></script>
+<script src="./cli.js" defer></script>
+<script src="./tui.js" defer></script>
+<script src="./app.js" defer></script>
+</body>
+</html>

@@ -23,7 +23,7 @@ trap 'rm -f "$TMP_INPUT" "$TMP_OUTPUT" "$TMP_WEB"; [ -z "$TMP_FAKEBIN" ] || rm -
 FAILED=0
 
 echo "== shebang checks =="
-for f in "$ROOT"/src/*.sh "$ROOT"/scripts/*.sh "$ROOT"/tests/*.sh; do
+for f in "$ROOT"/src/*.sh "$ROOT"/scripts/*.sh "$ROOT"/tests/*.sh "$ROOT"/.devcontainer/*.sh; do
     [ -e "$f" ] || continue
     first=""
     IFS= read -r first < "$f" || true
@@ -37,7 +37,7 @@ done
 
 echo
 echo "== bash -n syntax checks =="
-for f in "$ROOT"/src/*.sh "$ROOT"/scripts/*.sh "$ROOT"/tests/*.sh; do
+for f in "$ROOT"/src/*.sh "$ROOT"/scripts/*.sh "$ROOT"/tests/*.sh "$ROOT"/.devcontainer/*.sh; do
     [ -e "$f" ] || continue
     if bash -n "$f"; then
         echo "OK   $f"
@@ -50,7 +50,7 @@ done
 if command -v shellcheck >/dev/null 2>&1; then
     echo
     echo "== shellcheck =="
-    for f in "$ROOT"/src/*.sh "$ROOT"/scripts/*.sh "$ROOT"/tests/*.sh; do
+    for f in "$ROOT"/src/*.sh "$ROOT"/scripts/*.sh "$ROOT"/tests/*.sh "$ROOT"/.devcontainer/*.sh; do
         [ -e "$f" ] || continue
         if shellcheck "$f"; then
             echo "OK   $f"
@@ -317,6 +317,87 @@ if [ -n "$WEB_PYTHON" ]; then
 else
     echo "FAIL Python 3.8+ not found - web dashboard checks skipped"
     FAILED=1
+fi
+
+echo
+echo "== demo sandbox checks =="
+for f in index.html styles.css sample-data.js pcap.js core.js cli.js tui.js app.js favicon.svg; do
+    if [ -f "$ROOT/demo/$f" ]; then
+        echo "OK   demo/$f exists"
+    else
+        echo "FAIL demo/$f missing"
+        FAILED=1
+    fi
+done
+
+if grep -q "connect-src 'none'" "$ROOT/demo/index.html" \
+    && grep -q 'id="boot-lines"' "$ROOT/demo/index.html" \
+    && grep -q 'id="btn-launch"' "$ROOT/demo/index.html" \
+    && grep -q 'id="get-full-app"' "$ROOT/demo/index.html"; then
+    echo "OK   demo/index.html sets a no-network CSP and has launch, boot and CTA hooks"
+else
+    echo "FAIL demo/index.html CSP/launch/boot/CTA hooks"
+    FAILED=1
+fi
+
+# The demo must reference only local scripts/stylesheets (no CDNs).
+if grep -Eq '(src|href)="https?://[^"]*\.(js|css)"' "$ROOT/demo/index.html"; then
+    echo "FAIL demo/index.html loads remote scripts or styles"
+    FAILED=1
+else
+    echo "OK   demo/index.html uses only local scripts and styles"
+fi
+
+network_ok=1
+for js in "$ROOT"/demo/*.js; do
+    if grep -Eq 'fetch\(|XMLHttpRequest|sendBeacon|WebSocket\(' "$js"; then
+        echo "FAIL $js performs network requests"
+        network_ok=0
+        FAILED=1
+    fi
+done
+if [ "$network_ok" -eq 1 ]; then
+    echo "OK   demo scripts make no network requests"
+fi
+
+if command -v node >/dev/null 2>&1; then
+    for js in "$ROOT"/demo/*.js; do
+        if node --check "$js" >/dev/null 2>&1; then
+            echo "OK   node --check $(basename "$js")"
+        else
+            echo "FAIL node --check $(basename "$js")"
+            FAILED=1
+        fi
+    done
+else
+    echo "node not installed - demo syntax checks skipped"
+fi
+
+if [ -f "$ROOT/.github/workflows/pages.yml" ] && grep -q "path: demo" "$ROOT/.github/workflows/pages.yml"; then
+    echo "OK   GitHub Pages workflow deploys demo/"
+else
+    echo "FAIL GitHub Pages workflow missing or not deploying demo/"
+    FAILED=1
+fi
+
+if [ -n "$WEB_PYTHON" ]; then
+    if "$WEB_PYTHON" -c '
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert 8080 in data["forwardPorts"]
+attrs = data["portsAttributes"]["8080"]
+assert attrs["onAutoForward"] == "openBrowser"
+assert attrs.get("protocol") == "http"
+assert "setup.sh" in data["postCreateCommand"]
+assert "start-demo.sh" in data["postStartCommand"]
+' "$ROOT/.devcontainer/devcontainer.json"; then
+        echo "OK   devcontainer.json forwards port 8080 (openBrowser) and auto-starts the sandbox"
+    else
+        echo "FAIL devcontainer.json configuration"
+        FAILED=1
+    fi
+else
+    echo "python not available - devcontainer.json check skipped"
 fi
 
 exit "$FAILED"

@@ -622,13 +622,52 @@ class DashboardTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("--port", result.stderr)
 
+            # Invalid --allowed-host values are rejected before the server starts.
+            result = subprocess.run(base + ["--allowed-host", "bad host/evil"], env=env,
+                                    cwd=str(ROOT), capture_output=True, text=True, timeout=15)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("--allowed-host", result.stderr)
+
             # --help works and documents the important flags.
             result = subprocess.run([sys.executable, str(DASHBOARD), "--help"], env=env,
                                     cwd=str(ROOT), capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0)
-            for flag in ("--host", "--port", "--capture-dir", "--token", "--logger"):
+            for flag in ("--host", "--port", "--capture-dir", "--token", "--logger",
+                         "--allowed-host"):
                 self.assertIn(flag, result.stdout)
         finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_11_allowed_hosts_for_forwarded_domains(self):
+        # Codespaces (and similar port forwarders) reach the loopback-bound dashboard
+        # through a forwarded domain, so the Host header is not a loopback name.
+        tmp = tempfile.mkdtemp(prefix="tcpdump-web-hosts-")
+        capture_dir = Path(tmp) / "captures"
+        forwarded = "demo-codespace-8080.app.github.dev"
+        dash = DashboardProcess(capture_dir, extra_args=["--allowed-host", forwarded])
+        try:
+            parsed = urlparse(dash.url)
+
+            def get_with_host(host, path="/api/state"):
+                conn = HTTPConnection(parsed.hostname, parsed.port, timeout=5)
+                try:
+                    conn.request("GET", path, headers={"Host": host})
+                    resp = conn.getresponse()
+                    return resp.status, resp.read()
+                finally:
+                    conn.close()
+
+            status, raw = get_with_host(forwarded)
+            self.assertEqual(status, 200, raw)
+            self.assertIn("sessions", as_json(raw))
+            status, raw = get_with_host(f"{forwarded}:443", "/")
+            self.assertEqual(status, 200)
+            self.assertIn("TCPDump Dashboard", raw.decode("utf-8"))
+            for bad_host in ("other-codespace-8080.app.github.dev", "evil.example"):
+                status, _raw = get_with_host(bad_host)
+                self.assertEqual(status, 403, bad_host)
+        finally:
+            dash.stop()
             shutil.rmtree(tmp, ignore_errors=True)
 
 

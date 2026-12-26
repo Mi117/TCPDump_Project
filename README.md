@@ -6,12 +6,44 @@
 ![Platform](https://img.shields.io/badge/platform-Linux-informational)
 ![Built with](https://img.shields.io/badge/built%20with-tcpdump%20%2B%20bash%20%2B%20python-1f425f)
 
+<p align="center">
+  <a href="https://mi117.github.io/TCPDump_Project/"><img alt="Try it: Launch Live Sandbox (browser demo)" src="https://img.shields.io/badge/Try%20it%20now-%E2%96%B6%20Launch%20Live%20Sandbox-2dd4bf?style=for-the-badge&labelColor=0b1424"></a>
+  &nbsp;
+  <a href="https://codespaces.new/Mi117/TCPDump_Project?quickstart=1"><img alt="Open Real Sandbox in Codespaces" src="https://img.shields.io/badge/Real%20sandbox-Open%20in%20Codespaces-3b82f6?style=for-the-badge&labelColor=0b1424"></a>
+</p>
+
 A personal cybersecurity project that builds a **network logging tool** on top of
 **`tcpdump`** — capturing, filtering, rotating and decrypting network traffic — run
 inside a **Debian / Kali Linux VM** on **Oracle VirtualBox**.
 
 The repository contains the coursework task scripts (kept as evidence), a unified
 logging CLI, documentation, tests, CI linting and a screenshot walkthrough as visual proof.
+
+---
+
+## Try it first
+
+Two one-click ways to explore the toolkit before installing anything:
+
+- **▶ [Launch Live Sandbox](https://mi117.github.io/TCPDump_Project/)** — instant browser
+  demo (GitHub Pages, works on desktop and mobile). A faithful, **fully simulated**
+  workspace with three tabs — **Web Dashboard**, **Terminal · CLI** and **Interactive TUI** —
+  plus a 60-second guided tour. Preview commands, start/stop captures with live log and
+  `[stats]` output, generate text/JSON summaries, download valid `.pcap` files (containing
+  simulated packets) you can open in Wireshark, and follow the three install steps at the
+  end. No install, no signup, no network requests, **no real traffic captured**.
+- **🌐 [Open Real Sandbox (Codespaces)](https://codespaces.new/Mi117/TCPDump_Project?quickstart=1)** —
+  a disposable Linux container with `tcpdump`, Python and the real
+  `./src/logger.sh --web` dashboard auto-started on a forwarded port that opens in your
+  browser. Real captures on the container's own network, isolated from your machine.
+  Needs a GitHub account (free Codespaces quota applies); everything is deleted when you
+  stop the Codespace.
+- **Ready for the real thing?** [Download the latest release](https://github.com/Mi117/TCPDump_Project/releases)
+  or follow the [Quick start](#quick-start) below.
+
+> The browser sandbox simulates tcpdump output and never captures real traffic. For real
+> captures use the Codespaces sandbox or install the toolkit locally. See
+> [`docs/SANDBOX.md`](docs/SANDBOX.md) for how both sandboxes work and their limitations.
 
 ---
 
@@ -64,9 +96,13 @@ Build a Logging Tool"* coursework:
 - **Task scripts** — the original course scripts, cleaned up and linted.
 - **Safe by default** — capture files and key logs are ignored by git.
 - **Documented** — architecture and usage guides in `docs/`.
+- **Try it in one click** — a static browser sandbox (`demo/`, deployed to GitHub Pages)
+  and a real Linux sandbox in GitHub Codespaces (`.devcontainer/`), with the browser
+  sandbox's guided tour, simulated dashboard/CLI/TUI and download-ready `.pcap` files.
 - **Tested** — `tests/test_scripts.sh` runs shebang/syntax checks, CLI smoke tests, the
-  simulated-key TUI suite (`tests/test_menu.sh`) and the web dashboard integration tests
-  (`tests/test_web_dashboard.py`); CI also runs `shellcheck`.
+  simulated-key TUI suite (`tests/test_menu.sh`), the web dashboard integration tests
+  (`tests/test_web_dashboard.py`) and static checks for the demo sandbox, Pages workflow and
+  devcontainer; CI also runs `shellcheck`.
 - **Extensible** — `logger.sh` is the single capture backend for the CLI, TUI and web dashboard.
 
 ## Repository structure
@@ -80,8 +116,23 @@ TCPDump_Project/
 ├── ROADMAP.md
 ├── .gitattributes                # enforces LF for scripts / docs / web assets
 ├── .gitignore                    # never commit pcaps / key logs / Python cache
+├── .devcontainer/
+│   ├── devcontainer.json         # Codespaces sandbox: port 8080 forwarded + auto-opened
+│   ├── setup.sh                  # installs tcpdump + python3, prepares captures/
+│   └── start-demo.sh             # starts the real dashboard with the forwarded host allowed
 ├── .github/workflows/
-│   └── ci.yml                    # CI: shellcheck + CLI + TUI + web tests
+│   ├── ci.yml                    # CI: shellcheck + CLI + TUI + web + demo checks
+│   └── pages.yml                 # deploys demo/ to GitHub Pages (browser sandbox)
+├── demo/                         # static browser sandbox (no backend, no CDN, no network)
+│   ├── index.html                # landing, sandbox workspace, real-sandbox + install CTA
+│   ├── styles.css
+│   ├── sample-data.js            # simulated presets, packets, summaries, argv builder
+│   ├── pcap.js                   # in-browser classic libpcap writer
+│   ├── core.js                   # simulated dashboard state + capture engine
+│   ├── cli.js                    # simulated terminal CLI
+│   ├── tui.js                    # simulated interactive TUI
+│   ├── app.js                    # boot overlay, guided tour, copy buttons
+│   └── favicon.svg
 ├── src/
 │   ├── logger.sh                 # unified logging CLI (main tool)
 │   ├── menu.sh                   # interactive CLI menu (TUI front-end)
@@ -105,6 +156,7 @@ TCPDump_Project/
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── USAGE.md
+│   ├── SANDBOX.md                # browser demo + Codespaces sandbox notes
 │   ├── TCP Dump_Tasks breakdown.pdf
 │   └── TCPDump Quick Reference.pdf
 └── screenshots/                  # walkthrough images (see screenshots/README.md)
@@ -167,6 +219,8 @@ chmod +x src/logger.sh src/menu.sh scripts/*.sh tests/*.sh
 ./src/logger.sh --web
 ./src/logger.sh --web --port 9000 --capture-dir ~/captures
 ./src/logger.sh --web --port 8080 --token "$(openssl rand -hex 16)"
+# Behind a port forwarder (e.g. Codespaces): allow its Host header, stay on loopback
+./src/logger.sh --web --port 8080 --allowed-host demo-8080.app.github.dev
 TCDUMP_WEB_TOKEN=change-me ./src/logger.sh --web --host 0.0.0.0
 
 # Preview the command without capturing / report from an existing pcap
@@ -198,7 +252,7 @@ TCDUMP_WEB_TOKEN=change-me ./src/logger.sh --web --host 0.0.0.0
 ### Web dashboard
 
 ```bash
-./src/logger.sh --web [--host 127.0.0.1] [--port 8080] [--capture-dir captures] [--token TOKEN]
+./src/logger.sh --web [--host 127.0.0.1] [--port 8080] [--capture-dir captures] [--token TOKEN] [--allowed-host HOST ...]
 # or directly:
 python3 src/web_dashboard.py --help
 ```
@@ -222,7 +276,11 @@ Security defaults:
   requires `--token TOKEN` or `TCDUMP_WEB_TOKEN` (entered in the UI or passed as
   `/?token=...` once; the API checks the `X-Auth-Token` header).
 - A per-process CSRF token (`X-CSRF-Token`) is required for every `POST`/`DELETE`.
-- Loopback binds only accept `Host: 127.0.0.1`, `localhost` or `[::1]` (DNS-rebinding guard).
+- Loopback binds only accept `Host: 127.0.0.1`, `localhost` or `[::1]` (DNS-rebinding guard),
+  plus any extra host names explicitly listed with `--allowed-host HOST` (repeatable, validated
+  lowercase host names). This is what lets a port forwarder such as GitHub Codespaces —
+  which reaches `127.0.0.1:8080` through `<codespace>-8080.app.github.dev` — use the
+  dashboard without weakening the bind address.
 - `logger.sh` runs as an argv array (never through a shell); inputs are validated and
   capture names are confined to the capture directory; responses carry a strict CSP,
   `X-Frame-Options: DENY` and `nosniff`.
@@ -393,6 +451,7 @@ Client Hello / Server Hello, cipher suites, handshake messages with the SNI visi
 
 - [`docs/USAGE.md`](docs/USAGE.md) — detailed usage guide and Wireshark setup
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — repository design and extension points
+- [`docs/SANDBOX.md`](docs/SANDBOX.md) — browser sandbox and Codespaces sandbox: how they work and their limits
 - [`CHANGELOG.md`](CHANGELOG.md) — release history and notable changes
 - [`ROADMAP.md`](ROADMAP.md) — planned features
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution workflow
@@ -400,12 +459,13 @@ Client Hello / Server Hello, cipher suites, handshake messages with the SNI visi
 
 ## Roadmap
 
-Current release: [`v1.0.0`](https://github.com/Mi117/TCPDump_Project/releases/tag/v1.0.0) — see [`CHANGELOG.md`](CHANGELOG.md).
+Current release: [`v1.1.0`](https://github.com/Mi117/TCPDump_Project/releases/tag/v1.1.0) — see [`CHANGELOG.md`](CHANGELOG.md).
 
 - [x] Filter presets (SSH, HTTP/HTTPS, DNS)
 - [x] Live capture statistics / summary reports
 - [x] Interactive CLI (TUI) — `src/menu.sh` / `--menu`
 - [x] Local web dashboard to manage captures — `src/web_dashboard.py` / `--web`
+- [x] One-click sandboxes: [browser demo](https://mi117.github.io/TCPDump_Project/) (`demo/`, GitHub Pages) and real Codespaces sandbox (`.devcontainer/`)
 - [ ] Installer / packaging script
 
 ### Future — Modern cybersecurity roadmap

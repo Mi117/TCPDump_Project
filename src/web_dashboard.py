@@ -57,7 +57,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = Path(__file__).resolve().parent / "web"
 DEFAULT_LOGGER = Path(__file__).resolve().with_name("logger.sh")
@@ -91,6 +91,7 @@ RE_IFACE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,31}$")
 RE_OUTPUT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\.pcap$")
 RE_CAPTURE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\.(?:pcap|cap)(?:[0-9]+)?$")
 RE_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+RE_ALLOWED_HOST = re.compile(r"^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$")
 
 CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; "
@@ -864,10 +865,11 @@ class Handler(BaseHTTPRequestHandler):
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
-def _allowed_hosts(host: str) -> set[str] | None:
+def _allowed_hosts(host: str, extra: tuple[str, ...] | list[str] = ()) -> set[str] | None:
     if host in ("0.0.0.0", "::", ""):
         return None  # explicitly bound to all interfaces: accept any Host
     hosts = {"127.0.0.1", "localhost", "::1", "[::1]", host.lower(), f"[{host.lower()}]"}
+    hosts.update(name.lower() for name in extra)
     return hosts
 
 
@@ -891,6 +893,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                         help="directory for .pcap files (default: ./captures)")
     parser.add_argument("--token", default=os.environ.get("TCDUMP_WEB_TOKEN") or None,
                         help="require X-Auth-Token on API calls (env: TCDUMP_WEB_TOKEN)")
+    parser.add_argument("--allowed-host", action="append", default=[], dest="allowed_hosts",
+                        metavar="HOST",
+                        help="extra Host header value to accept (repeatable), e.g. a forwarded "
+                             "Codespaces domain; loopback names are always allowed")
     parser.add_argument("--logger", default=str(DEFAULT_LOGGER),
                         help="path to logger.sh (or a .py replacement, used by tests)")
     parser.add_argument("--quiet", action="store_true", help="do not log HTTP requests")
@@ -906,6 +912,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         )
     if args.token is not None and len(args.token) < 4:
         parser.error("--token must be at least 4 characters long")
+    cleaned_hosts = []
+    for value in args.allowed_hosts:
+        normalized = value.strip().lower()
+        if not RE_ALLOWED_HOST.match(normalized):
+            parser.error(f"invalid --allowed-host value: {value!r}")
+        cleaned_hosts.append(normalized)
+    args.allowed_hosts = cleaned_hosts
     return args
 
 
@@ -931,7 +944,7 @@ def main(argv: list[str] | None = None) -> int:
             csrf=csrf,
             token=args.token,
             quiet=args.quiet,
-            allowed_hosts=_allowed_hosts(args.host),
+            allowed_hosts=_allowed_hosts(args.host, args.allowed_hosts),
         )
     except OSError as exc:
         print(f"error: could not bind {args.host}:{args.port}: {exc}", file=sys.stderr)

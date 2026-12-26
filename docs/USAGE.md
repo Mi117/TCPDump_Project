@@ -12,6 +12,20 @@
 sudo apt update && sudo apt install -y tcpdump
 ```
 
+## Try it without installing
+
+- **Browser sandbox (simulated)** — <https://mi117.github.io/TCPDump_Project/>: a static
+  page (`demo/`) that simulates the web dashboard, the CLI and the TUI entirely in the
+  browser. Good for a first look and for demos. It never captures real traffic, although
+  the `.pcap` files it offers for download are valid classic libpcap files containing
+  simulated packets.
+- **Codespaces sandbox (real)** — <https://codespaces.new/Mi117/TCPDump_Project?quickstart=1>:
+  a disposable Linux container built from `.devcontainer/`. `setup.sh` installs `tcpdump`
+  and Python 3, `start-demo.sh` starts the real `./src/logger.sh --web` on
+  `127.0.0.1:8080`, and port 8080 is forwarded and opened in your browser. See
+  [`SANDBOX.md`](SANDBOX.md) for details and for `--allowed-host`.
+- **Local install** — follow the examples below; the sandbox code is not needed at runtime.
+
 ## Unified tool: `src/logger.sh`
 
 ```bash
@@ -185,6 +199,7 @@ What the page offers:
 | `--port PORT` | `8080` | TCP port; `0` picks a free port |
 | `--capture-dir DIR` | `./captures` | directory for `.pcap` files (created if missing) |
 | `--token TOKEN` | `TCDUMP_WEB_TOKEN` | require `X-Auth-Token` on API calls (min. 4 characters) |
+| `--allowed-host HOST` | — | extra `Host` header to accept on loopback binds (repeatable; lowercase host name, the `:port` part of the request is ignored when matching). Needed behind port forwarders, e.g. GitHub Codespaces (`<codespace>-8080.app.github.dev`); invalid values abort startup |
 | `--logger PATH` | `src/logger.sh` | logger backend override (used by the tests) |
 | `--quiet` | off | do not log HTTP requests to stderr |
 | `--version` | — | print the dashboard version and exit |
@@ -222,7 +237,11 @@ session/capture/route, `409` conflicts and `413` oversized bodies.
 - **Loopback by default** — the server binds `127.0.0.1`. Binding to `0.0.0.0`, `::` or a LAN
   address is refused unless `--token` / `TCDUMP_WEB_TOKEN` is set.
 - **CSRF + DNS rebinding** — mutations require `X-CSRF-Token`; loopback binds only accept
-  `Host` headers for `127.0.0.1`, `localhost` or `[::1]`.
+  `Host` headers for `127.0.0.1`, `localhost` or `[::1]`, plus any names explicitly added
+  with `--allowed-host HOST` (repeatable, lowercase host names validated at startup; the
+  request's port is ignored). Only add host names you control or trust: a port forwarder
+  such as GitHub Codespaces needs its forwarded domain listed because the browser sends
+  that domain as `Host` while the server itself stays bound to `127.0.0.1`.
 - **No shell** — `logger.sh` is executed as an argv list (`subprocess`, no `shell=True`);
   filters are passed as data, never evaluated. Output names must match
   `[A-Za-z0-9][A-Za-z0-9_.-]*.pcap`, interface names are restricted to
@@ -280,10 +299,12 @@ python3 tests/test_web_dashboard.py   # web dashboard HTTP/API tests only
 in CI without a real terminal (`shellcheck` is optional locally; CI installs it).
 `test_web_dashboard.py` starts the real dashboard server on a free loopback port with
 `tests/fake_logger.py` standing in for `logger.sh` (no `tcpdump`, root or network needed), so it
-covers validation, CSRF/Host/token guards, preview, live capture start/stats/stop/remove,
-natural exit, overwrite conflicts, summaries, download, delete and startup guards.
-`test_scripts.sh` runs it automatically when a working Python 3.8+ is found (`python3` or
-`python`).
+covers validation, CSRF/Host/token guards (including `--allowed-host` forwarded domains),
+preview, live capture start/stats/stop/remove, natural exit, overwrite conflicts, summaries,
+download, delete and startup guards. `test_scripts.sh` runs it automatically when a working
+Python 3.8+ is found (`python3` or `python`); it also runs static checks for the browser demo
+(`demo/`), the Pages workflow and `.devcontainer/` (including shellcheck on the sandbox
+scripts), plus `node --check` on the demo scripts when Node is installed.
 
 ## Decrypting TLS in Wireshark
 

@@ -19,6 +19,11 @@
       `src/logger.sh --web`): start/stop captures with live logs, dry-run command preview,
       capture browser with text/JSON summary, download and delete; loopback-only by default
       with token, CSRF and Host-header protection
+- [x] One-click browser sandbox (`demo/`, GitHub Pages): simulated dashboard, CLI and TUI
+      with guided tour and install CTA — <https://mi117.github.io/TCPDump_Project/>
+- [x] Real Codespaces sandbox (`.devcontainer/`): tcpdump + Python installed, real dashboard
+      auto-started and opened on a forwarded port; web dashboard `--allowed-host` option for
+      forwarded domains
 
 ## Next — upcoming iterations (next months)
 
