@@ -26,6 +26,9 @@ Options:
   --summary                  Print a capture summary report at the end
   --summary-file PATH        Write summary report to PATH (implies --summary)
   --summary-format FORMAT    Summary format: text | json (default: text)
+  --report-from FILE         Generate summary report from an existing .pcap (no capture)
+  -m, --menu                 Launch interactive CLI menu (TUI)
+  --dry-run                  Build and print the tcpdump command without executing it
   -o, --output FILE          Output pcap file (default: capture.pcap)
   -t, --rotate-time SEC      Rotate output every SEC seconds (default: 600, 0 = off)
   -s, --rotate-size MB       Rotate output after MB megabytes (default: 2, 0 = off)
@@ -52,6 +55,9 @@ Examples:
   $PROG --preset dns --stats-interval 5 -o dns.pcap
   $PROG --preset ssh --summary -o ssh.pcap
   $PROG -i eth0 -f "port 443" --stats-interval 2 --summary-file report.txt -o https.pcap
+  $PROG --report-from capture.pcap --summary-file summary.txt
+  $PROG --dry-run --preset dns -i eth0
+  $PROG --menu
 EOF
 }
 
@@ -67,10 +73,44 @@ STATS_INTERVAL=0
 SUMMARY=0
 SUMMARY_FILE=""
 SUMMARY_FORMAT="text"
+REPORT_FROM=""
+MENU=0
+DRY_RUN=0
+LIST_INTERFACES=0
 START_TS=""
 PCAP_PID=""
-LAST_SIZE=""
 MON_PID=""
+
+die() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+require_arg() {
+    if [ "$2" -lt 2 ]; then
+        die "option $1 requires an argument"
+    fi
+}
+
+validate_uint() {
+    local name="$1"
+    local value="$2"
+    if ! [[ "$value" =~ ^[0-9]+$ ]]; then
+        die "${name} must be a non-negative integer"
+    fi
+}
+
+json_escape() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    s="${s//$'\b'/\\b}"
+    s="${s//$'\f'/\\f}"
+    s="${s//$'\t'/\\t}"
+    s="${s//$'\r'/\\r}"
+    s="${s//$'\n'/\\n}"
+    printf '%s' "$s"
+}
 
 preset_filter() {
     case "$1" in
@@ -124,79 +164,140 @@ packet_count_best_effort() {
 }
 
 generate_summary_report() {
-    local end_ts elapsed size packets report
+    local src_file="$1"
+    local end_ts elapsed size packets report nl=$'\n'
+    local started_str top_ips top_ports tshark_out
+    local json json_duration out_src out_iface out_filter out_preset
+
+    OUTPUT="$src_file"
+
+    if [ -z "$START_TS" ]; then
+        START_TS="$(now_epoch)"
+    fi
     end_ts="$(now_epoch)"
     elapsed=$(( end_ts - START_TS ))
-    size="$(file_size_bytes "$OUTPUT")"
-    packets="$(packet_count_best_effort "$OUTPUT")"
-
-    report="=== TCPDump Capture Summary ===\n"
-    report+="Output:    ${OUTPUT}\n"
-    report+="Interface: ${INTERFACE}\n"
-    report+="Filter:    ${FILTER:-<none>}\n"
-    report+="Preset:    ${PRESET:-<none>}\n"
-    report+="Started:   $(date -d "@${START_TS}" "+%Y-%m-%d %H:%M:%S" 2>/dev/null || echo "${START_TS}")\n"
-    report+="Duration:  ${elapsed}s\n"
-    report+="Size:      $(human_bytes "$size") (${size} bytes)\n"
-    report+="Packets:   ${packets}\n"
-
-    if command -v tcpdump >/dev/null 2>&1 && [ -f "$OUTPUT" ]; then
-        report+="\n-- Top source IPs (best effort) --\n"
-        report+="$(tcpdump -nn -r "$OUTPUT" 2>/dev/null | awk '{print $3}' | awk -F. 'NF>=4{print $1"."$2"."$3"."$4}' | sort | uniq -c | sort -nr | head -10 || true)\n"
-        report+="\n-- Top destination ports (best effort) --\n"
-        report+="$(tcpdump -nn -r "$OUTPUT" 2>/dev/null | awk '{print $5}' | awk -F. '{print $NF}' | sed 's/://g' | grep -E '^[0-9]+$' | sort | uniq -c | sort -nr | head -10 || true)\n"
+    size="$(file_size_bytes "$src_file")"
+    packets="$(packet_count_best_effort "$src_file")"
+    if [ -n "$REPORT_FROM" ]; then
+        started_str="$(date -r "$src_file" "+%Y-%m-%d %H:%M:%S" 2>/dev/null || echo "N/A")"
+        json_duration="null"
+    else
+        started_str="$(date -d "@${START_TS}" "+%Y-%m-%d %H:%M:%S" 2>/dev/null || echo "${START_TS}")"
+        json_duration="$elapsed"
     fi
 
-    if command -v tshark >/dev/null 2>&1 && [ -f "$OUTPUT" ]; then
-        report+="\n-- Protocol hierarchy (tshark) --\n"
-        report+="$(tshark -r "$OUTPUT" -q -z io,phs 2>/dev/null | sed -n '1,60p' || true)\n"
+    report="=== TCPDump Capture Summary ===${nl}"
+    report+="Output:    ${src_file}${nl}"
+    report+="Interface: ${INTERFACE:-<any>}${nl}"
+    report+="Filter:    ${FILTER:-<none>}${nl}"
+    report+="Preset:    ${PRESET:-<none>}${nl}"
+    if [ -n "$REPORT_FROM" ]; then
+        report+="Modified:  ${started_str} (file mtime)${nl}"
+        report+="Duration:  N/A (report from existing pcap)${nl}"
+    else
+        report+="Started:   ${started_str}${nl}"
+        report+="Duration:  ${elapsed}s${nl}"
+    fi
+    report+="Size:      $(human_bytes "$size") (${size} bytes)${nl}"
+    report+="Packets:   ${packets}${nl}"
+
+    if command -v tcpdump >/dev/null 2>&1 && [ -f "$src_file" ]; then
+        top_ips="$(tcpdump -nn -r "$src_file" 2>/dev/null | awk '{print $3}' | awk -F. 'NF>=4{print $1"."$2"."$3"."$4}' | sort | uniq -c | sort -nr | head -10 || true)"
+        top_ports="$(tcpdump -nn -r "$src_file" 2>/dev/null | awk '{print $5}' | awk -F. '{print $NF}' | sed 's/://g' | grep -E '^[0-9]+$' | sort | uniq -c | sort -nr | head -10 || true)"
+        report+="${nl}-- Top source IPs (best effort) --${nl}${top_ips}${nl}"
+        report+="${nl}-- Top destination ports (best effort) --${nl}${top_ports}${nl}"
     fi
 
-    if [ -n "$SUMMARY_FILE" ]; then
-        printf "%b" "$report" > "$SUMMARY_FILE"
-        echo "[*] Summary written to: ${SUMMARY_FILE}" >&2
+    if command -v tshark >/dev/null 2>&1 && [ -f "$src_file" ]; then
+        tshark_out="$(tshark -r "$src_file" -q -z io,phs 2>/dev/null | sed -n '1,60p' || true)"
+        report+="${nl}-- Protocol hierarchy (tshark) --${nl}${tshark_out}${nl}"
     fi
 
     if [ "$SUMMARY_FORMAT" = "json" ]; then
-        local json
+        out_src="$(json_escape "$src_file")"
+        out_iface="$(json_escape "${INTERFACE:-}")"
+        out_filter="$(json_escape "${FILTER:-}")"
+        out_preset="$(json_escape "${PRESET:-}")"
         json="{"
-        json+="\"output\":\"${OUTPUT}\","
-        json+="\"interface\":\"${INTERFACE}\","
-        json+="\"filter\":\"${FILTER:-}\","
-        json+="\"preset\":\"${PRESET:-}\","
-        json+="\"duration_seconds\":${elapsed},"
+        json+="\"output\":\"${out_src}\","
+        json+="\"interface\":\"${out_iface}\","
+        json+="\"filter\":\"${out_filter}\","
+        json+="\"preset\":\"${out_preset}\","
+        json+="\"duration_seconds\":${json_duration},"
         json+="\"size_bytes\":${size},"
         json+="\"packets\":\"${packets}\""
         json+="}"
         if [ -n "$SUMMARY_FILE" ]; then
-            printf "%s\n" "$json" > "$SUMMARY_FILE"
+            printf '%s\n' "$json" > "$SUMMARY_FILE"
+            echo "[*] Summary written to: ${SUMMARY_FILE}" >&2
         else
-            printf "%s\n" "$json"
+            printf '%s\n' "$json"
         fi
-    elif [ -z "$SUMMARY_FILE" ]; then
-        printf "%b" "$report"
+    else
+        if [ -n "$SUMMARY_FILE" ]; then
+            printf '%s' "$report" > "$SUMMARY_FILE"
+            echo "[*] Summary written to: ${SUMMARY_FILE}" >&2
+        else
+            printf '%s' "$report"
+        fi
     fi
 }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        -i|--interface)      INTERFACE="$2"; shift 2 ;;
-        -f|--filter)         FILTER="$2"; shift 2 ;;
-        -p|--preset)         PRESET="$2"; shift 2 ;;
-        --stats-interval)    STATS_INTERVAL="$2"; shift 2 ;;
-        --summary)           SUMMARY=1; shift ;;
-        --summary-file)      SUMMARY_FILE="$2"; SUMMARY=1; shift 2 ;;
-        --summary-format)    SUMMARY_FORMAT="$2"; shift 2 ;;
-        -o|--output)         OUTPUT="$2"; shift 2 ;;
-        -t|--rotate-time)    ROTATE_TIME="$2"; shift 2 ;;
-        -s|--rotate-size)    ROTATE_SIZE="$2"; shift 2 ;;
-        -c|--count)          COUNT="$2"; shift 2 ;;
-        -k|--ssl-keys)       SSL_KEYS="$2"; shift 2 ;;
-        -D|--list-interfaces) exec tcpdump -D ;;
-        -h|--help)           usage; exit 0 ;;
+        -i|--interface)       require_arg "$1" "$#"; INTERFACE="$2"; shift 2 ;;
+        -f|--filter)          require_arg "$1" "$#"; FILTER="$2"; shift 2 ;;
+        -p|--preset)          require_arg "$1" "$#"; PRESET="$2"; shift 2 ;;
+        --stats-interval)     require_arg "$1" "$#"; STATS_INTERVAL="$2"; shift 2 ;;
+        --summary)            SUMMARY=1; shift ;;
+        --summary-file)       require_arg "$1" "$#"; SUMMARY_FILE="$2"; SUMMARY=1; shift 2 ;;
+        --summary-format)     require_arg "$1" "$#"; SUMMARY_FORMAT="$2"; shift 2 ;;
+        --report-from)        require_arg "$1" "$#"; REPORT_FROM="$2"; SUMMARY=1; shift 2 ;;
+        -m|--menu)            MENU=1; shift ;;
+        --dry-run)            DRY_RUN=1; shift ;;
+        -o|--output)          require_arg "$1" "$#"; OUTPUT="$2"; shift 2 ;;
+        -t|--rotate-time)     require_arg "$1" "$#"; ROTATE_TIME="$2"; shift 2 ;;
+        -s|--rotate-size)     require_arg "$1" "$#"; ROTATE_SIZE="$2"; shift 2 ;;
+        -c|--count)           require_arg "$1" "$#"; COUNT="$2"; shift 2 ;;
+        -k|--ssl-keys)        require_arg "$1" "$#"; SSL_KEYS="$2"; shift 2 ;;
+        -D|--list-interfaces) LIST_INTERFACES=1; shift ;;
+        -h|--help)            usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
     esac
 done
+
+validate_uint "--stats-interval" "$STATS_INTERVAL"
+validate_uint "--count" "$COUNT"
+validate_uint "--rotate-time" "$ROTATE_TIME"
+validate_uint "--rotate-size" "$ROTATE_SIZE"
+case "$SUMMARY_FORMAT" in
+    text|json) ;;
+    *) die "--summary-format must be text or json" ;;
+esac
+
+if (( MENU == 1 )); then
+    if ! command -v bash >/dev/null 2>&1; then
+        die "bash is required for the interactive menu"
+    fi
+    LOGGER_DIR="$(cd "$(dirname "$0")" && pwd)"
+    exec bash "$LOGGER_DIR/menu.sh"
+fi
+
+if (( LIST_INTERFACES == 1 )); then
+    if ! command -v tcpdump >/dev/null 2>&1; then
+        die "tcpdump is not installed"
+    fi
+    exec tcpdump -D
+fi
+
+if [ -n "$REPORT_FROM" ]; then
+    if [ ! -f "$REPORT_FROM" ]; then
+        die "report-from file not found: $REPORT_FROM"
+    fi
+    SUMMARY=1
+    generate_summary_report "$REPORT_FROM"
+    exit 0
+fi
 
 if [[ -n "$PRESET" ]]; then
     PRESET_EXPR="$(preset_filter "$PRESET")" || exit 1
@@ -208,18 +309,9 @@ if [[ -n "$PRESET" ]]; then
     echo "[*] Preset: $PRESET -> $PRESET_EXPR"
 fi
 
-if ! [[ "$STATS_INTERVAL" =~ ^[0-9]+$ ]]; then
-    echo "error: --stats-interval must be a non-negative integer" >&2
-    exit 1
-fi
-case "$SUMMARY_FORMAT" in
-    text|json) ;;
-    *) echo "error: --summary-format must be text or json" >&2; exit 1 ;;
-esac
-
-if ! command -v tcpdump >/dev/null 2>&1; then
-    echo "error: tcpdump is not installed" >&2
-    exit 1
+# --dry-run does not execute tcpdump, so it must not require it to be installed.
+if (( DRY_RUN == 0 )) && ! command -v tcpdump >/dev/null 2>&1; then
+    die "tcpdump is not installed"
 fi
 
 if [[ -n "$SSL_KEYS" ]]; then
@@ -241,6 +333,11 @@ fi
 if [[ -n "$FILTER" ]]; then
     # shellcheck disable=SC2206 # filter is intentionally word-split
     cmd+=($FILTER)
+fi
+
+if (( DRY_RUN == 1 )); then
+    echo "[dry-run] Would execute: ${cmd[*]}"
+    exit 0
 fi
 
 START_TS="$(now_epoch)"
@@ -265,7 +362,6 @@ if (( STATS_INTERVAL > 0 )) || (( SUMMARY == 1 )); then
     trap cleanup INT TERM EXIT
 
     if (( STATS_INTERVAL > 0 )); then
-        LAST_SIZE="$(file_size_bytes "$OUTPUT")"
         while kill -0 "$PCAP_PID" 2>/dev/null; do
             sleep "$STATS_INTERVAL"
             kill -0 "$PCAP_PID" 2>/dev/null || break

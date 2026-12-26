@@ -46,12 +46,19 @@ Build a Logging Tool"* coursework:
 - **Unified logging CLI** — `src/logger.sh` wraps tcpdump: interface, filter/preset
   (SSH, HTTP/HTTPS, DNS), output, packet count, time/size rotation and TLS key logging
   in one command.
-- **Live stats & summary report** — `--stats-interval` per statistiche live durante la
-  cattura; `--summary` / `--summary-file` per report di riepilogo (text o JSON).
+- **Live stats & summary report** — `--stats-interval` prints live capture statistics;
+  `--summary` / `--summary-file` produce a text or JSON summary report at the end.
+- **Interactive CLI menu (TUI)** — `./src/logger.sh --menu` (or `./src/menu.sh`) launches a
+  keyboard-driven interface: capture wizard with live command preview, quick presets,
+  live monitor, summary from an existing pcap, TLS helper, settings with a paged config
+  viewer and help. Pure bash + ANSI, no extra UI dependencies, `NO_COLOR` friendly.
+- **Agent-ready CLI helpers** — `--dry-run` prints the exact tcpdump command without
+  executing it; `--report-from FILE` builds a summary report from an existing `.pcap`.
 - **Task scripts** — the original course scripts, cleaned up and linted.
 - **Safe by default** — capture files and key logs are ignored by git.
 - **Documented** — architecture and usage guides in `docs/`.
-- **Tested** — `tests/test_scripts.sh` checks shebangs and bash syntax; CI runs shellcheck.
+- **Tested** — `tests/test_scripts.sh` runs shebang/syntax checks, CLI smoke tests and the
+  simulated-key TUI suite (`tests/test_menu.sh`); CI also runs `shellcheck`.
 - **Extensible** — structure designed for filter presets, TUI and a web dashboard.
 
 ## Repository structure
@@ -67,7 +74,8 @@ TCPDump_Project/
 ├── .github/workflows/
 │   └── shellcheck.yml            # CI: lint + script tests
 ├── src/
-│   └── logger.sh                 # unified logging CLI (main tool)
+│   ├── logger.sh                 # unified logging CLI (main tool)
+│   └── menu.sh                   # interactive CLI menu (TUI front-end)
 ├── scripts/
 │   ├── checkspy.sh               # SSH capture (port 22)
 │   ├── key_extraction.sh         # SSL keys + capture to a host
@@ -75,7 +83,8 @@ TCPDump_Project/
 ├── config/
 │   └── logger.conf.example       # example configuration
 ├── tests/
-│   └── test_scripts.sh           # shebang + syntax checks
+│   ├── test_scripts.sh           # syntax + smoke checks + runs test_menu.sh
+│   └── test_menu.sh              # TUI checks (simulated keys, no TTY needed)
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── USAGE.md
@@ -91,9 +100,10 @@ git clone https://github.com/Mi117/TCPDump_Project.git
 cd TCPDump_Project
 
 sudo apt update && sudo apt install -y tcpdump   # capture engine
-chmod +x src/logger.sh scripts/*.sh tests/*.sh
+chmod +x src/logger.sh src/menu.sh scripts/*.sh tests/*.sh
 
 ./src/logger.sh --help
+./src/logger.sh --menu        # interactive TUI
 ```
 
 ### Unified logging tool
@@ -126,6 +136,14 @@ chmod +x src/logger.sh scripts/*.sh tests/*.sh
 ./src/logger.sh --preset dns --stats-interval 5 -o dns.pcap
 ./src/logger.sh --preset ssh --summary -o ssh.pcap
 ./src/logger.sh -i eth0 -f "port 443" --stats-interval 2 --summary-file report.txt -o https.pcap
+
+# Interactive CLI menu (Iteration 3)
+./src/logger.sh --menu
+./src/menu.sh
+
+# Preview the command without capturing / report from an existing pcap
+./src/logger.sh --dry-run --preset dns -i eth0 -o dns.pcap
+./src/logger.sh --report-from capture.pcap --summary-format json --summary-file summary.json
 ```
 
 | Flag | Meaning |
@@ -137,6 +155,9 @@ chmod +x src/logger.sh scripts/*.sh tests/*.sh
 | `--summary` | print capture summary report at the end |
 | `--summary-file PATH` | write summary report to PATH |
 | `--summary-format FORMAT` | `text` | `json` (default: `text`) |
+| `--report-from FILE` | summary report from an existing `.pcap` (no capture) |
+| `-m, --menu` | launch the interactive CLI menu (TUI) |
+| `--dry-run` | print the tcpdump command without executing it |
 | `-o, --output FILE` | output pcap (default `capture.pcap`) |
 | `-t, --rotate-time SEC` | rotate every `SEC` seconds (`0` = off) |
 | `-s, --rotate-size MB` | rotate after `MB` megabytes (`0` = off) |
@@ -156,7 +177,8 @@ sudo ./scripts/watchdog.sh        # 10 packets to a host   -> capture.pcap
 ### Running the checks
 
 ```bash
-bash tests/test_scripts.sh        # shebangs + bash -n (+ shellcheck if installed)
+bash tests/test_scripts.sh        # syntax, smoke checks, menu library (+ shellcheck if installed)
+bash tests/test_menu.sh           # TUI library only (also run by test_scripts.sh)
 ```
 
 ---
@@ -315,7 +337,7 @@ Client Hello / Server Hello, cipher suites, handshake messages with the SNI visi
 
 - [x] Filter presets (SSH, HTTP/HTTPS, DNS)
 - [x] Live capture statistics / summary reports
-- [ ] Interactive CLI (TUI)
+- [x] Interactive CLI (TUI) — `src/menu.sh` / `--menu`
 - [ ] Web dashboard to manage captures
 - [ ] Installer / packaging script
 

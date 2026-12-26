@@ -1,7 +1,9 @@
 # TCPDump_Project - logger configuration example
 #
 # Copy to logger.conf and adjust for your environment.
-# (Currently used as documentation / future config-file support.)
+# The interactive menu (Settings -> Load config/logger.conf) parses this
+# file as data using an allowlist of keys (never sourced) and applies the
+# values to the capture wizard session.
 
 INTERFACE=any
 FILTER="port 22"

@@ -11,11 +11,12 @@
 - [x] CI: shellcheck lint + script tests on every push
 - [x] Filter presets (SSH, HTTP/HTTPS, DNS) in `src/logger.sh`
 - [x] Live capture statistics / summary reports in `src/logger.sh`
+- [x] Iteration 3 — UX: interactive CLI menu (TUI) in `src/menu.sh` + `src/logger.sh --menu`:
+      capture wizard with command preview, quick presets, live monitor, summary-from-pcap,
+      TLS helper, settings/config pager and help
+- [x] Supporting CLI modes: `--dry-run` and `--report-from FILE`
 
 ## Next — upcoming iterations (next months)
-
-### Iteration 3 — UX
-- [ ] Interactive CLI menu (TUI)
 
 ### Iteration 4 — Platform
 - [ ] Web dashboard interface to manage captures
