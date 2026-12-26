@@ -5,6 +5,7 @@
 - Linux (Debian / Kali tested)
 - `tcpdump`
 - `sudo` / root for capture
+- *optional:* Python 3.8+ for the web dashboard (`--web`; standard library only)
 - *optional:* Wireshark for analysis, Chrome/Chromium for `SSLKEYLOGFILE`
 
 ```bash
@@ -138,6 +139,103 @@ Design notes:
 - Capture execution stays in `logger.sh`: the menu builds an argv array (no `eval`) and shows
   the command before asking for confirmation.
 
+### Web dashboard (Iteration 4)
+
+A dependency-free local web dashboard for managing captures from a browser:
+
+```bash
+./src/logger.sh --web                      # http://127.0.0.1:8080/
+./src/logger.sh --web --port 9000 --capture-dir ~/captures
+./src/logger.sh --web --port 8080 --token "$(openssl rand -hex 16)"
+# or directly (its own --help lists every option):
+python3 src/web_dashboard.py --help
+```
+
+`logger.sh --web` hands all remaining arguments to `src/web_dashboard.py` (Python 3.8+,
+standard library only; the front-end in `src/web/` is plain HTML/CSS/JS with no CDN or inline
+scripts). Captures still run through `src/logger.sh`, so `tcpdump` and `sudo` are required
+exactly as for the CLI: configure passwordless sudo for `tcpdump` (e.g. a sudoers rule for
+`/usr/sbin/tcpdump`), or start the dashboard with `sudo` (it will then read the root-owned
+capture directory). Every capture started from the dashboard runs `logger.sh` with `--summary`
+and, when `Stats interval` > 0, `--stats-interval`.
+
+What the page offers:
+
+- **New capture** — interface (with a datalist filled from `logger.sh -D`), preset
+  (`ssh`, `http`, `https`, `http-https`, `dns`), optional BPF filter (combined with the preset),
+  output name (`.pcap` appended if omitted), packet count, rotation time/size, stats interval,
+  optional SSL key log path and an overwrite checkbox.
+  **Preview command** calls `logger.sh --dry-run`; **Start capture** starts a session.
+- **Sessions** — one card per capture with status (`running`, `stopped`, `exited`, `failed`),
+  start time, live elapsed timer, pid/exit code, the exact argv-style command and a live log
+  (stdout+stderr, last 400 lines). **Stop** sends SIGINT to the capture process group
+  (SIGTERM, then kill, if it does not end in time) so `logger.sh` can write its summary;
+  **Remove** deletes a finished session from the list.
+- **Captured files** — `.pcap`/`.cap` files (including rotated chunks such as `capture.pcap1`)
+  in the capture directory with size and mtime. **Summary** runs
+  `logger.sh --report-from FILE` and shows text or JSON; **Download** streams the file;
+  **Delete** removes it (blocked while a capture is writing it; a capture cannot start on an
+  output that already exists unless *Overwrite* is enabled, or that is already being written).
+
+#### Web server options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--host HOST` | `127.0.0.1` | bind address; a non-loopback address requires `--token` |
+| `--port PORT` | `8080` | TCP port; `0` picks a free port |
+| `--capture-dir DIR` | `./captures` | directory for `.pcap` files (created if missing) |
+| `--token TOKEN` | `TCDUMP_WEB_TOKEN` | require `X-Auth-Token` on API calls (min. 4 characters) |
+| `--logger PATH` | `src/logger.sh` | logger backend override (used by the tests) |
+| `--quiet` | off | do not log HTTP requests to stderr |
+| `--version` | — | print the dashboard version and exit |
+
+With a token, open `http://HOST:PORT/?token=TOKEN` once (the page stores it in
+`sessionStorage` and removes it from the URL) or enter it when the dashboard prompts.
+
+#### HTTP API
+
+All state-changing requests need the per-process CSRF token found in the page's
+`<meta name="csrf-token">` tag, sent as `X-CSRF-Token`. When auth is enabled, every `/api/*`
+request also needs `X-Auth-Token` (the page shell and static assets are public).
+
+| Method & path | Purpose |
+|---|---|
+| `GET /` | dashboard page (injects CSRF token + version) |
+| `GET /app.css`, `/app.js`, `/favicon.svg` | static front-end assets |
+| `GET /api/state` | version, sessions (with logs), captures, capture dir, presets, defaults, limits, auth flag |
+| `GET /api/interfaces` | interfaces discovered with `logger.sh -D` (always includes `any`) |
+| `GET /api/captures` | capture files in the capture directory |
+| `GET /api/captures/<name>/summary?format=text\|json` | summary via `logger.sh --report-from` |
+| `GET /api/captures/<name>/download` | download a capture (`application/vnd.tcpdump.pcap`) |
+| `POST /api/captures/preview` | validate the form and return the `--dry-run` output + argv |
+| `POST /api/captures/start` | start a capture session (`201`; `409` on output conflicts) |
+| `POST /api/sessions/<id>/stop` | request a graceful stop (idempotent) |
+| `DELETE /api/sessions/<id>` | remove a finished session (`409` while running) |
+| `DELETE /api/captures/<name>` | delete a capture file (`409` while being written) |
+
+Request bodies are JSON (max. 64 KiB). Errors are `{"error": "..."}` with `400` validation,
+`401` missing/wrong token, `403` missing/wrong CSRF token or `Host`, `404` unknown
+session/capture/route, `409` conflicts and `413` oversized bodies.
+
+#### Security notes
+
+- **Loopback by default** — the server binds `127.0.0.1`. Binding to `0.0.0.0`, `::` or a LAN
+  address is refused unless `--token` / `TCDUMP_WEB_TOKEN` is set.
+- **CSRF + DNS rebinding** — mutations require `X-CSRF-Token`; loopback binds only accept
+  `Host` headers for `127.0.0.1`, `localhost` or `[::1]`.
+- **No shell** — `logger.sh` is executed as an argv list (`subprocess`, no `shell=True`);
+  filters are passed as data, never evaluated. Output names must match
+  `[A-Za-z0-9][A-Za-z0-9_.-]*.pcap`, interface names are restricted to
+  `[A-Za-z0-9_.:@-]`, presets to the allowlist, numbers to documented ranges, and text fields
+  reject control characters. Capture paths are resolved inside the capture directory.
+- **Headers** — strict `Content-Security-Policy` (`default-src 'self'`, no inline scripts),
+  `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
+  `Cache-Control: no-store`.
+- **Plain HTTP** — there is no TLS. On a non-loopback bind, use a trusted network, an SSH
+  tunnel (`ssh -L 8080:127.0.0.1:8080 host`) or a TLS reverse proxy.
+- **Process lifetime** — stopping the dashboard (Ctrl+C) does not stop captures already
+  running; they keep running as children of the logger backend.
+
 ### Options
 
 | Flag | Meaning |
@@ -151,6 +249,7 @@ Design notes:
 | `--summary-format FORMAT` | summary format: `text` | `json` (default: `text`) |
 | `--report-from FILE` | generate summary report from an existing .pcap (no capture) |
 | `-m, --menu` | launch interactive CLI menu (TUI) |
+| `--web [OPTS...]` | launch the local web dashboard (remaining options go to `web_dashboard.py`) |
 | `--dry-run` | build and print the tcpdump command without executing it |
 | `-o, --output FILE` | output pcap (default `capture.pcap`) |
 | `-t, --rotate-time SEC` | rotate every SEC seconds (0 = off) |
@@ -171,12 +270,20 @@ sudo ./scripts/watchdog.sh        # 10 packets -> capture.pcap
 ## Tests
 
 ```bash
-bash tests/test_scripts.sh   # shebang, syntax, shellcheck (if installed), CLI smoke checks
-bash tests/test_menu.sh      # TUI library: navigation, editing, argv builder, config parser
+bash tests/test_scripts.sh            # shebang, syntax, shellcheck (if installed), CLI smoke checks,
+                                      # menu library and web dashboard tests
+bash tests/test_menu.sh               # TUI library: navigation, editing, argv builder, config parser
+python3 tests/test_web_dashboard.py   # web dashboard HTTP/API tests only
 ```
 
 `test_menu.sh` simulates keypresses and captures screen output to a temporary file, so it runs
 in CI without a real terminal (`shellcheck` is optional locally; CI installs it).
+`test_web_dashboard.py` starts the real dashboard server on a free loopback port with
+`tests/fake_logger.py` standing in for `logger.sh` (no `tcpdump`, root or network needed), so it
+covers validation, CSRF/Host/token guards, preview, live capture start/stats/stop/remove,
+natural exit, overwrite conflicts, summaries, download, delete and startup guards.
+`test_scripts.sh` runs it automatically when a working Python 3.8+ is found (`python3` or
+`python`).
 
 ## Decrypting TLS in Wireshark
 

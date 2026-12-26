@@ -16,7 +16,8 @@ ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 TMP_INPUT="$(mktemp)"
 TMP_OUTPUT="$(mktemp)"
-trap 'rm -f "$TMP_INPUT" "$TMP_OUTPUT"' EXIT
+TMP_WEB="$(mktemp)"
+trap 'rm -f "$TMP_INPUT" "$TMP_OUTPUT" "$TMP_WEB"' EXIT
 
 FAILED=0
 
@@ -219,6 +220,13 @@ else
     echo "OK   logger.sh rejects invalid --count"
 fi
 
+if bash "$ROOT/src/logger.sh" --help | grep -q -- "--web"; then
+    echo "OK   logger.sh --help mentions --web"
+else
+    echo "FAIL logger.sh --help missing --web"
+    FAILED=1
+fi
+
 if [ -f "$ROOT/tests/test_menu.sh" ]; then
     echo
     echo "== menu library checks =="
@@ -228,6 +236,58 @@ if [ -f "$ROOT/tests/test_menu.sh" ]; then
         echo "FAIL menu library checks"
         FAILED=1
     fi
+fi
+
+echo
+echo "== web dashboard checks =="
+# Find a working Python 3.8+ (the python3 stub in Git Bash on Windows is not).
+WEB_PYTHON=""
+for candidate in "${PYTHON:-}" python3 python; do
+    [ -n "$candidate" ] || continue
+    if command -v "$candidate" >/dev/null 2>&1 &&
+        "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+        WEB_PYTHON="$candidate"
+        break
+    fi
+done
+
+if [ -f "$ROOT/src/web_dashboard.py" ] && [ -f "$ROOT/src/web/index.html" ]; then
+    echo "OK   web dashboard files exist"
+else
+    echo "FAIL web dashboard files missing"
+    FAILED=1
+fi
+
+if [ -n "$WEB_PYTHON" ]; then
+    echo "OK   Python 3.8+ found ($WEB_PYTHON)"
+    if "$WEB_PYTHON" -m py_compile "$ROOT/src/web_dashboard.py" "$ROOT/tests/fake_logger.py" "$ROOT/tests/test_web_dashboard.py"; then
+        echo "OK   Python files compile"
+    else
+        echo "FAIL Python files failed to compile"
+        FAILED=1
+    fi
+    if bash "$ROOT/src/logger.sh" --web --help 2>/dev/null | grep -q -- "--capture-dir"; then
+        echo "OK   logger.sh --web launches the dashboard CLI"
+    else
+        echo "FAIL logger.sh --web --help"
+        FAILED=1
+    fi
+    if bash "$ROOT/src/logger.sh" --web --version 2>/dev/null | grep -q "TCPDump Dashboard"; then
+        echo "OK   logger.sh --web --version works"
+    else
+        echo "FAIL logger.sh --web --version"
+        FAILED=1
+    fi
+    if "$WEB_PYTHON" "$ROOT/tests/test_web_dashboard.py" > "$TMP_WEB" 2>&1; then
+        echo "OK   web dashboard integration tests"
+    else
+        echo "FAIL web dashboard integration tests"
+        sed -n '1,200p' "$TMP_WEB"
+        FAILED=1
+    fi
+else
+    echo "FAIL Python 3.8+ not found - web dashboard checks skipped"
+    FAILED=1
 fi
 
 exit "$FAILED"

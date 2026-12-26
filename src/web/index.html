@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{CSRF_TOKEN}}">
+<meta name="color-scheme" content="dark">
+<title>TCPDump Dashboard</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <div>
+      <h1>TCPDump Dashboard</h1>
+      <p class="sub">Network capture &amp; observability toolkit</p>
+    </div>
+  </div>
+  <div class="topbar-meta">
+    <span id="conn-badge" class="badge badge-muted">connecting…</span>
+    <span id="dir-badge" class="pill" title="Capture directory">captures/</span>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="card form-card" aria-labelledby="new-capture-title">
+    <div class="card-head">
+      <h2 id="new-capture-title">New capture</h2>
+      <span class="hint">runs <code>src/logger.sh</code></span>
+    </div>
+    <form id="capture-form" novalidate autocomplete="off">
+      <div class="grid-2">
+        <label class="field" for="f-interface">
+          <span>Interface</span>
+          <input id="f-interface" name="interface" list="iface-list" value="any" placeholder="any" spellcheck="false">
+          <datalist id="iface-list"></datalist>
+        </label>
+        <label class="field" for="f-preset">
+          <span>Preset</span>
+          <select id="f-preset" name="preset">
+            <option value="">Custom filter</option>
+            <option value="ssh">SSH — port 22</option>
+            <option value="http">HTTP — port 80</option>
+            <option value="https">HTTPS — port 443</option>
+            <option value="http-https">Web — ports 80 + 443</option>
+            <option value="dns">DNS — port 53</option>
+          </select>
+        </label>
+      </div>
+
+      <label class="field" for="f-filter">
+        <span>Custom filter <em>optional BPF; combined with the preset</em></span>
+        <input id="f-filter" name="filter" placeholder="host 10.0.2.15 and port 443" spellcheck="false">
+      </label>
+
+      <div class="grid-2">
+        <label class="field" for="f-output">
+          <span>Output file</span>
+          <input id="f-output" name="output" value="capture.pcap" placeholder="capture.pcap" spellcheck="false">
+          <em class="field-note">Saved in the capture directory; <code>.pcap</code> is appended if omitted</em>
+        </label>
+        <label class="field" for="f-count">
+          <span>Stop after N packets <em>0 = unlimited</em></span>
+          <input id="f-count" name="count" type="number" min="0" step="1" value="0" inputmode="numeric">
+        </label>
+      </div>
+
+      <div class="grid-3">
+        <label class="field" for="f-rotate-time">
+          <span>Rotate time (s)</span>
+          <input id="f-rotate-time" type="number" min="0" step="1" value="600" inputmode="numeric">
+        </label>
+        <label class="field" for="f-rotate-size">
+          <span>Rotate size (MB)</span>
+          <input id="f-rotate-size" type="number" min="0" step="1" value="2" inputmode="numeric">
+        </label>
+        <label class="field" for="f-stats-interval">
+          <span>Stats interval (s)</span>
+          <input id="f-stats-interval" type="number" min="0" step="1" value="0" inputmode="numeric">
+        </label>
+      </div>
+
+      <label class="field" for="f-ssl-keys">
+        <span>SSL key log path <em>optional TLS decryption; path stays in the local logger</em></span>
+        <input id="f-ssl-keys" name="ssl_keys" placeholder="/home/kali/sslkeys.log" spellcheck="false">
+      </label>
+
+      <label class="check" for="f-overwrite">
+        <input id="f-overwrite" type="checkbox">
+        <span>Overwrite an existing output file</span>
+      </label>
+
+      <div class="form-actions">
+        <button type="button" id="btn-preview" class="btn btn-ghost">Preview command</button>
+        <button type="submit" id="btn-start" class="btn btn-primary">Start capture</button>
+      </div>
+
+      <p id="form-error" class="form-error" role="alert" hidden></p>
+
+      <div id="preview-box" class="preview" hidden>
+        <div class="preview-head">
+          <span>Dry-run preview</span>
+          <button type="button" class="btn btn-tiny" id="preview-close">Close</button>
+        </div>
+        <pre id="preview-text"></pre>
+      </div>
+    </form>
+  </section>
+
+  <section class="card sessions-card" aria-labelledby="sessions-title">
+    <div class="card-head">
+      <h2 id="sessions-title">Sessions</h2>
+      <span id="sessions-count" class="count-pill">0</span>
+    </div>
+    <div id="sessions-list" class="sessions-list">
+      <p class="empty">No captures yet. Configure one on the left, or preview the command first.</p>
+    </div>
+  </section>
+
+  <section class="card captures-card" aria-labelledby="captures-title">
+    <div class="card-head">
+      <h2 id="captures-title">Captured files</h2>
+      <span class="hint">in the capture directory</span>
+    </div>
+    <div class="table-wrap">
+      <table class="captures-table">
+        <thead>
+          <tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Modified</th><th scope="col" class="actions-col">Actions</th></tr>
+        </thead>
+        <tbody id="captures-body"></tbody>
+      </table>
+      <p id="captures-empty" class="empty">No capture files yet.</p>
+    </div>
+
+    <div id="summary-panel" class="summary-panel" hidden>
+      <div class="summary-head">
+        <div class="summary-title-wrap">
+          <strong id="summary-title">Summary</strong>
+          <span id="summary-meta" class="hint"></span>
+        </div>
+        <div class="summary-controls">
+          <div class="seg" role="group" aria-label="Summary format">
+            <button type="button" class="seg-btn is-active" id="summary-text-btn">Text</button>
+            <button type="button" class="seg-btn" id="summary-json-btn">JSON</button>
+          </div>
+          <button type="button" class="btn btn-tiny" id="summary-close">Close</button>
+        </div>
+      </div>
+      <pre id="summary-output" class="summary-output"></pre>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>TCPDump Dashboard v{{VERSION}} · local tool · captures stay on this machine</span>
+</footer>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

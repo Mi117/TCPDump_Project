@@ -15,11 +15,12 @@
       capture wizard with command preview, quick presets, live monitor, summary-from-pcap,
       TLS helper, settings/config pager and help
 - [x] Supporting CLI modes: `--dry-run` and `--report-from FILE`
+- [x] Iteration 4 — Platform: local web dashboard (`src/web_dashboard.py`, `src/web/*`,
+      `src/logger.sh --web`): start/stop captures with live logs, dry-run command preview,
+      capture browser with text/JSON summary, download and delete; loopback-only by default
+      with token, CSRF and Host-header protection
 
 ## Next — upcoming iterations (next months)
-
-### Iteration 4 — Platform
-- [ ] Web dashboard interface to manage captures
 
 ### Iteration 5 — Operations
 - [ ] Install / packaging script (single-command setup)

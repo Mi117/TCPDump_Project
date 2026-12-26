@@ -28,6 +28,8 @@ Options:
   --summary-format FORMAT    Summary format: text | json (default: text)
   --report-from FILE         Generate summary report from an existing .pcap (no capture)
   -m, --menu                 Launch interactive CLI menu (TUI)
+  --web [OPTS...]            Launch the local web dashboard (remaining options go to
+                             src/web_dashboard.py, e.g. --port 8080 --host 127.0.0.1)
   --dry-run                  Build and print the tcpdump command without executing it
   -o, --output FILE          Output pcap file (default: capture.pcap)
   -t, --rotate-time SEC      Rotate output every SEC seconds (default: 600, 0 = off)
@@ -58,6 +60,7 @@ Examples:
   $PROG --report-from capture.pcap --summary-file summary.txt
   $PROG --dry-run --preset dns -i eth0
   $PROG --menu
+  $PROG --web --port 8080
 EOF
 }
 
@@ -254,6 +257,24 @@ while [[ $# -gt 0 ]]; do
         --summary-format)     require_arg "$1" "$#"; SUMMARY_FORMAT="$2"; shift 2 ;;
         --report-from)        require_arg "$1" "$#"; REPORT_FROM="$2"; SUMMARY=1; shift 2 ;;
         -m|--menu)            MENU=1; shift ;;
+        --web)
+            # Everything after --web belongs to the dashboard (it has its own --help).
+            shift
+            LOGGER_DIR="$(cd "$(dirname "$0")" && pwd)"
+            PYTHON_BIN=""
+            for candidate in "${PYTHON:-}" python3 python; do
+                [ -n "$candidate" ] || continue
+                if command -v "$candidate" >/dev/null 2>&1 &&
+                    "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+                    PYTHON_BIN="$candidate"
+                    break
+                fi
+            done
+            if [ -z "$PYTHON_BIN" ]; then
+                die "Python 3.8+ is required for the web dashboard"
+            fi
+            exec "$PYTHON_BIN" "$LOGGER_DIR/web_dashboard.py" "$@"
+            ;;
         --dry-run)            DRY_RUN=1; shift ;;
         -o|--output)          require_arg "$1" "$#"; OUTPUT="$2"; shift 2 ;;
         -t|--rotate-time)     require_arg "$1" "$#"; ROTATE_TIME="$2"; shift 2 ;;

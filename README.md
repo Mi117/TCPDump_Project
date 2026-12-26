@@ -52,14 +52,20 @@ Build a Logging Tool"* coursework:
   keyboard-driven interface: capture wizard with live command preview, quick presets,
   live monitor, summary from an existing pcap, TLS helper, settings with a paged config
   viewer and help. Pure bash + ANSI, no extra UI dependencies, `NO_COLOR` friendly.
+- **Local web dashboard** — `./src/logger.sh --web` serves a single-page dashboard
+  (Python 3.8+ standard library only, no CDN assets): start/stop captures with a live log
+  viewer, preview commands (`--dry-run`), list/download/delete `.pcap` files and generate
+  text/JSON summaries (`--report-from`). Binds to `127.0.0.1` by default, with token,
+  CSRF and Host-header protection.
 - **Agent-ready CLI helpers** — `--dry-run` prints the exact tcpdump command without
   executing it; `--report-from FILE` builds a summary report from an existing `.pcap`.
 - **Task scripts** — the original course scripts, cleaned up and linted.
 - **Safe by default** — capture files and key logs are ignored by git.
 - **Documented** — architecture and usage guides in `docs/`.
-- **Tested** — `tests/test_scripts.sh` runs shebang/syntax checks, CLI smoke tests and the
-  simulated-key TUI suite (`tests/test_menu.sh`); CI also runs `shellcheck`.
-- **Extensible** — structure designed for filter presets, TUI and a web dashboard.
+- **Tested** — `tests/test_scripts.sh` runs shebang/syntax checks, CLI smoke tests, the
+  simulated-key TUI suite (`tests/test_menu.sh`) and the web dashboard integration tests
+  (`tests/test_web_dashboard.py`); CI also runs `shellcheck`.
+- **Extensible** — `logger.sh` is the single capture backend for the CLI, TUI and web dashboard.
 
 ## Repository structure
 
@@ -75,7 +81,13 @@ TCPDump_Project/
 │   └── shellcheck.yml            # CI: lint + script tests
 ├── src/
 │   ├── logger.sh                 # unified logging CLI (main tool)
-│   └── menu.sh                   # interactive CLI menu (TUI front-end)
+│   ├── menu.sh                   # interactive CLI menu (TUI front-end)
+│   ├── web_dashboard.py          # local web dashboard server (stdlib only)
+│   └── web/                      # dashboard front-end (no CDN, no inline JS)
+│       ├── index.html
+│       ├── app.css
+│       ├── app.js
+│       └── favicon.svg
 ├── scripts/
 │   ├── checkspy.sh               # SSH capture (port 22)
 │   ├── key_extraction.sh         # SSL keys + capture to a host
@@ -83,8 +95,10 @@ TCPDump_Project/
 ├── config/
 │   └── logger.conf.example       # example configuration
 ├── tests/
-│   ├── test_scripts.sh           # syntax + smoke checks + runs test_menu.sh
-│   └── test_menu.sh              # TUI checks (simulated keys, no TTY needed)
+│   ├── test_scripts.sh           # syntax + smoke checks + runs menu/web suites
+│   ├── test_menu.sh              # TUI checks (simulated keys, no TTY needed)
+│   ├── test_web_dashboard.py     # dashboard HTTP/API integration tests
+│   └── fake_logger.py            # deterministic logger.sh stand-in for web tests
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── USAGE.md
@@ -104,7 +118,12 @@ chmod +x src/logger.sh src/menu.sh scripts/*.sh tests/*.sh
 
 ./src/logger.sh --help
 ./src/logger.sh --menu        # interactive TUI
+./src/logger.sh --web         # web dashboard -> http://127.0.0.1:8080/
 ```
+
+> The web dashboard only needs **Python 3.8+** (standard library). Captures still run
+> through `src/logger.sh` → `sudo tcpdump`, so set up passwordless sudo for `tcpdump`
+> or start the dashboard with `sudo`.
 
 ### Unified logging tool
 
@@ -141,6 +160,12 @@ chmod +x src/logger.sh src/menu.sh scripts/*.sh tests/*.sh
 ./src/logger.sh --menu
 ./src/menu.sh
 
+# Local web dashboard (Iteration 4) -> http://127.0.0.1:8080/
+./src/logger.sh --web
+./src/logger.sh --web --port 9000 --capture-dir ~/captures
+./src/logger.sh --web --port 8080 --token "$(openssl rand -hex 16)"
+TCDUMP_WEB_TOKEN=change-me ./src/logger.sh --web --host 0.0.0.0
+
 # Preview the command without capturing / report from an existing pcap
 ./src/logger.sh --dry-run --preset dns -i eth0 -o dns.pcap
 ./src/logger.sh --report-from capture.pcap --summary-format json --summary-file summary.json
@@ -157,6 +182,7 @@ chmod +x src/logger.sh src/menu.sh scripts/*.sh tests/*.sh
 | `--summary-format FORMAT` | `text` | `json` (default: `text`) |
 | `--report-from FILE` | summary report from an existing `.pcap` (no capture) |
 | `-m, --menu` | launch the interactive CLI menu (TUI) |
+| `--web [OPTS...]` | launch the local web dashboard (remaining options go to `web_dashboard.py`) |
 | `--dry-run` | print the tcpdump command without executing it |
 | `-o, --output FILE` | output pcap (default `capture.pcap`) |
 | `-t, --rotate-time SEC` | rotate every `SEC` seconds (`0` = off) |
@@ -165,6 +191,40 @@ chmod +x src/logger.sh src/menu.sh scripts/*.sh tests/*.sh
 | `-k, --ssl-keys PATH` | export `SSLKEYLOGFILE=PATH` |
 | `-D, --list-interfaces` | list interfaces and exit |
 | `-h, --help` | show help |
+
+### Web dashboard
+
+```bash
+./src/logger.sh --web [--host 127.0.0.1] [--port 8080] [--capture-dir captures] [--token TOKEN]
+# or directly:
+python3 src/web_dashboard.py --help
+```
+
+The dashboard is a dependency-free local server (`src/web_dashboard.py`, Python 3.8+
+standard library) with a single-page front-end (`src/web/index.html`, `app.css`, `app.js`):
+
+- **New capture** form: interface (with discovered interfaces), preset, BPF filter, output
+  name, packet count, rotation time/size, live stats interval, optional SSL key log,
+  overwrite flag — with **Preview command** (`logger.sh --dry-run`) and **Start capture**.
+- **Sessions** panel: live log for each capture (last 400 lines), stdout + stderr merged,
+  **Stop** (SIGINT to the logger process group so `logger.sh` can write its summary) and
+  **Remove** for finished sessions.
+- **Captured files**: list `.pcap` files in the capture directory, show size/modified time,
+  **Summary** (text / JSON via `logger.sh --report-from`), **Download** and **Delete**
+  (blocked while a capture is writing the file).
+
+Security defaults:
+
+- Listens on `127.0.0.1` only. Binding to a non-loopback address (e.g. `--host 0.0.0.0`)
+  requires `--token TOKEN` or `TCDUMP_WEB_TOKEN` (entered in the UI or passed as
+  `/?token=...` once; the API checks the `X-Auth-Token` header).
+- A per-process CSRF token (`X-CSRF-Token`) is required for every `POST`/`DELETE`.
+- Loopback binds only accept `Host: 127.0.0.1`, `localhost` or `[::1]` (DNS-rebinding guard).
+- `logger.sh` runs as an argv array (never through a shell); inputs are validated and
+  capture names are confined to the capture directory; responses carry a strict CSP,
+  `X-Frame-Options: DENY` and `nosniff`.
+- Traffic is plain HTTP: for remote access use an SSH tunnel or a TLS reverse proxy.
+  See [`docs/USAGE.md`](docs/USAGE.md#web-dashboard-iteration-4) for the full option/API reference.
 
 ### Task scripts
 
@@ -177,8 +237,9 @@ sudo ./scripts/watchdog.sh        # 10 packets to a host   -> capture.pcap
 ### Running the checks
 
 ```bash
-bash tests/test_scripts.sh        # syntax, smoke checks, menu library (+ shellcheck if installed)
-bash tests/test_menu.sh           # TUI library only (also run by test_scripts.sh)
+bash tests/test_scripts.sh              # syntax, smoke checks, menu library, web suite (+ shellcheck if installed)
+bash tests/test_menu.sh                 # TUI library only (also run by test_scripts.sh)
+python3 tests/test_web_dashboard.py     # web dashboard HTTP/API tests only (uses tests/fake_logger.py)
 ```
 
 ---
@@ -338,7 +399,7 @@ Client Hello / Server Hello, cipher suites, handshake messages with the SNI visi
 - [x] Filter presets (SSH, HTTP/HTTPS, DNS)
 - [x] Live capture statistics / summary reports
 - [x] Interactive CLI (TUI) — `src/menu.sh` / `--menu`
-- [ ] Web dashboard to manage captures
+- [x] Local web dashboard to manage captures — `src/web_dashboard.py` / `--web`
 - [ ] Installer / packaging script
 
 ### Future — Modern cybersecurity roadmap
