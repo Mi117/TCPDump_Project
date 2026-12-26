@@ -10,13 +10,14 @@ the same backend: `src/logger.sh`.
 ```text
 TCPDump_Project/
 ├── README.md                  # project overview + walkthrough
+├── CHANGELOG.md               # release history (Keep a Changelog)
 ├── LICENSE                    # MIT
 ├── CONTRIBUTING.md            # how to contribute
 ├── ROADMAP.md                 # planned features
-├── .gitignore                 # capture outputs are never committed
+├── .gitignore                 # capture outputs / logs / Python cache are never committed
 ├── .github/
 │   └── workflows/
-│       └── shellcheck.yml     # CI: lint shell scripts
+│       └── ci.yml             # CI: shellcheck + CLI + TUI + web tests
 ├── src/
 │   ├── logger.sh              # unified logging CLI (main tool / backend)
 │   ├── menu.sh                # interactive CLI menu (TUI front-end)
@@ -60,7 +61,7 @@ TCPDump_Project/
 | `tests/test_menu.sh` | TUI library tests: navigation, editing, command builder, config parser |
 | `tests/test_web_dashboard.py` | Dashboard integration tests: HTTP server on port 0 with `fake_logger.py` (assets/headers, Host/CSRF/token guards, validation, preview, start/stats/stop/remove, natural exit, conflicts, summaries, download, delete, startup guards) |
 | `tests/fake_logger.py` | Deterministic `logger.sh` replacement used by the web tests (interfaces, dry-run, report-from, fake capture with stats and signal handling) |
-| `.github/workflows/shellcheck.yml` | CI lint + full test run on push / PR |
+| `.github/workflows/ci.yml` | CI: installs shellcheck, sets up Python 3 and runs the full test suite on push / PR |
 
 ## Data flow
 

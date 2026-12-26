@@ -28,7 +28,7 @@ Thanks for your interest in improving **TCPDump_Project**.
   must stay dependency-free (no CDN, no inline scripts, DOM built with `textContent`).
 - Never pass user input to a shell: build argv arrays (`logger.sh`, `web_dashboard.py`).
 - Never commit capture files (`*.pcap`, `sslkeys.log`) — they may contain sensitive data.
-- Update `docs/` and `ROADMAP.md` when adding features.
+- Update `docs/`, `ROADMAP.md` and `CHANGELOG.md` when adding features or fixing bugs.
 - Test your changes on Linux (the project targets Linux guests / hosts); the web suite uses
   `tests/fake_logger.py`, so it runs without `tcpdump` or root on any OS with Python 3.8+.
 

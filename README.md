@@ -1,8 +1,10 @@
 # TCPDump_Project — Build a Network Logging Tool
 
+[![CI](https://github.com/Mi117/TCPDump_Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Mi117/TCPDump_Project/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Mi117/TCPDump_Project)](https://github.com/Mi117/TCPDump_Project/releases)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Platform](https://img.shields.io/badge/platform-Linux-informational)
-![Built with](https://img.shields.io/badge/built%20with-tcpdump%20%2B%20bash-1f425f)
+![Built with](https://img.shields.io/badge/built%20with-tcpdump%20%2B%20bash%20%2B%20python-1f425f)
 
 A personal cybersecurity project that builds a **network logging tool** on top of
 **`tcpdump`** — capturing, filtering, rotating and decrypting network traffic — run
@@ -72,13 +74,14 @@ Build a Logging Tool"* coursework:
 ```text
 TCPDump_Project/
 ├── README.md
+├── CHANGELOG.md                  # release history (Keep a Changelog)
 ├── LICENSE                       # MIT
 ├── CONTRIBUTING.md
 ├── ROADMAP.md
-├── .gitattributes                # enforces LF for scripts
-├── .gitignore                    # never commit pcaps / key logs
+├── .gitattributes                # enforces LF for scripts / docs / web assets
+├── .gitignore                    # never commit pcaps / key logs / Python cache
 ├── .github/workflows/
-│   └── shellcheck.yml            # CI: lint + script tests
+│   └── ci.yml                    # CI: shellcheck + CLI + TUI + web tests
 ├── src/
 │   ├── logger.sh                 # unified logging CLI (main tool)
 │   ├── menu.sh                   # interactive CLI menu (TUI front-end)
@@ -390,11 +393,14 @@ Client Hello / Server Hello, cipher suites, handshake messages with the SNI visi
 
 - [`docs/USAGE.md`](docs/USAGE.md) — detailed usage guide and Wireshark setup
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — repository design and extension points
+- [`CHANGELOG.md`](CHANGELOG.md) — release history and notable changes
 - [`ROADMAP.md`](ROADMAP.md) — planned features
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution workflow
 - [`screenshots/README.md`](screenshots/README.md) — index of all walkthrough images
 
 ## Roadmap
+
+Current release: [`v1.0.0`](https://github.com/Mi117/TCPDump_Project/releases/tag/v1.0.0) — see [`CHANGELOG.md`](CHANGELOG.md).
 
 - [x] Filter presets (SSH, HTTP/HTTPS, DNS)
 - [x] Live capture statistics / summary reports
