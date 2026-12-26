@@ -134,9 +134,15 @@ now_epoch() {
 }
 
 file_size_bytes() {
-    local f="$1"
-    [ -f "$f" ] || { echo 0; return; }
-    wc -c < "$f" | tr -d ' '
+    local f="$1" bytes=""
+    [ -f "$f" ] || { echo 0; return 0; }
+    # Never let an unreadable file abort the caller (set -e + pipefail).
+    bytes="$(wc -c < "$f" 2>/dev/null | tr -d '[:space:]' || true)"
+    if [[ "${bytes:-}" =~ ^[0-9]+$ ]]; then
+        echo "$bytes"
+    else
+        echo 0
+    fi
 }
 
 human_bytes() {
@@ -149,21 +155,22 @@ human_bytes() {
 }
 
 packet_count_best_effort() {
-    local f="$1"
-    [ -f "$f" ] || { echo "N/A"; return; }
+    local f="$1" count=""
+    [ -f "$f" ] || { echo "N/A"; return 0; }
+    # The external tools may fail on truncated/foreign capture files; under
+    # set -e + pipefail an unguarded pipeline would abort the whole report.
     if command -v capinfos >/dev/null 2>&1; then
-        capinfos -c "$f" 2>/dev/null | awk -F: '/Number of packets/{gsub(/ /,"",$2); print $2; exit}'
-        return
+        count="$( { capinfos -c "$f" 2>/dev/null || true; } | awk -F: '/Number of packets/{gsub(/ /,"",$2); print $2; exit}' )"
+    elif command -v tshark >/dev/null 2>&1; then
+        count="$( { tshark -r "$f" -T fields -e frame.number 2>/dev/null || true; } | awk 'END{print (NR?NR:"N/A")}' )"
+    elif command -v tcpdump >/dev/null 2>&1; then
+        count="$( { tcpdump -nn -r "$f" 2>/dev/null || true; } | awk 'END{print (NR?NR:"N/A")}' )"
     fi
-    if command -v tshark >/dev/null 2>&1; then
-        tshark -r "$f" -T fields -e frame.number 2>/dev/null | awk 'END{print (NR?NR:"N/A")}'
-        return
+    if [[ "$count" =~ ^[0-9]+$ ]]; then
+        echo "$count"
+    else
+        echo "N/A"
     fi
-    if command -v tcpdump >/dev/null 2>&1; then
-        tcpdump -nn -r "$f" 2>/dev/null | awk 'END{print (NR?NR:"N/A")}'
-        return
-    fi
-    echo "N/A"
 }
 
 generate_summary_report() {

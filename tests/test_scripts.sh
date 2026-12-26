@@ -17,7 +17,8 @@ ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 TMP_INPUT="$(mktemp)"
 TMP_OUTPUT="$(mktemp)"
 TMP_WEB="$(mktemp)"
-trap 'rm -f "$TMP_INPUT" "$TMP_OUTPUT" "$TMP_WEB"' EXIT
+TMP_FAKEBIN=""
+trap 'rm -f "$TMP_INPUT" "$TMP_OUTPUT" "$TMP_WEB"; [ -z "$TMP_FAKEBIN" ] || rm -rf "$TMP_FAKEBIN"' EXIT
 
 FAILED=0
 
@@ -203,6 +204,34 @@ if bash "$ROOT/src/logger.sh" --report-from "$TMP_INPUT" --summary-format json -
     echo "OK   logger.sh --report-from writes summary file"
 else
     echo "FAIL logger.sh --report-from summary file"
+    FAILED=1
+fi
+
+# A failing tcpdump/tshark/capinfos on a non-pcap file must not abort the report
+# (regression: set -e + pipefail aborted --report-from on Linux CI runners).
+TMP_FAKEBIN="$(mktemp -d)"
+cat > "$TMP_FAKEBIN/tcpdump" <<'FAKE'
+#!/bin/sh
+echo "tcpdump: invalid capture file" >&2
+exit 1
+FAKE
+chmod +x "$TMP_FAKEBIN/tcpdump"
+report_json_fail="$(PATH="$TMP_FAKEBIN:$PATH" bash "$ROOT/src/logger.sh" --report-from "$TMP_INPUT" --summary-format json 2>/dev/null)"
+report_json_rc=$?
+if [ "$report_json_rc" -eq 0 ] \
+    && printf '%s' "$report_json_fail" | grep -q '"size_bytes":3' \
+    && printf '%s' "$report_json_fail" | grep -q '"packets":"N/A"'; then
+    echo "OK   logger.sh --report-from survives a failing tcpdump"
+else
+    echo "FAIL logger.sh --report-from with failing tcpdump (rc=$report_json_rc)"
+    FAILED=1
+fi
+report_text_fail="$(PATH="$TMP_FAKEBIN:$PATH" bash "$ROOT/src/logger.sh" --report-from "$TMP_INPUT" 2>/dev/null)"
+report_text_rc=$?
+if [ "$report_text_rc" -eq 0 ] && printf '%s' "$report_text_fail" | grep -q "=== TCPDump Capture Summary ==="; then
+    echo "OK   logger.sh text summary survives a failing tcpdump"
+else
+    echo "FAIL logger.sh text summary with failing tcpdump (rc=$report_text_rc)"
     FAILED=1
 fi
 
