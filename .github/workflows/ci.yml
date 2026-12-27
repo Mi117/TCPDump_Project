@@ -25,5 +25,5 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Run test suite (shellcheck, CLI, TUI, web dashboard)
+      - name: Run test suite (shellcheck, CLI contract, installer, audit, sessions, TUI, web, analyzer)
         run: bash tests/test_scripts.sh

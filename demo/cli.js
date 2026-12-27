@@ -61,6 +61,7 @@
     const cfg = {
       interface: 'any', filter: '', preset: '', output: 'capture.pcap', count: 0,
       rotateTime: 600, rotateSize: 2, statsInterval: 0, sslKeys: '', summaryFormat: 'text',
+      summary: false, sessionAction: '', sessionName: 'default', outputFormat: '', outputFormatSet: false,
     };
     let help = false;
     let listIfaces = false;
@@ -68,6 +69,11 @@
     let web = false;
     let dryRun = false;
     let reportFrom = null;
+    let version = false;
+    let analyze = null;
+    let alertsFile = null;
+    let evidence = null;
+    let evidenceDir = null;
 
     for (let i = 0; i < tokens.length; i += 1) {
       const tok = tokens[i];
@@ -96,7 +102,45 @@
         case '--dry-run':
           dryRun = true;
           break;
+        case '--version':
+          version = true;
+          break;
         case '--summary':
+          cfg.summary = true;
+          break;
+        case '--output-format':
+          cfg.outputFormat = nextArg(tok);
+          cfg.outputFormatSet = true;
+          if (!['text', 'json', 'jsonl'].includes(cfg.outputFormat)) {
+            throw new Error('error: --output-format must be text, json or jsonl');
+          }
+          break;
+        case '--session':
+          cfg.sessionAction = nextArg(tok);
+          break;
+        case '--session-name':
+          cfg.sessionName = nextArg(tok);
+          break;
+        case '--lines':
+        case '--older-than':
+          parseUint(tok, nextArg(tok));
+          break;
+        case '--analyze':
+          analyze = nextArg(tok);
+          break;
+        case '--alerts-file':
+          alertsFile = nextArg(tok);
+          break;
+        case '--evidence-bundle':
+          evidence = nextArg(tok);
+          break;
+        case '--evidence-dir':
+          evidenceDir = nextArg(tok);
+          break;
+        case '--audit-log':
+          nextArg(tok);
+          break;
+        case '--no-audit':
           break;
         case '--summary-file':
           nextArg(tok);
@@ -150,7 +194,10 @@
           throw new Error(`error: unexpected argument: ${tok}`);
       }
     }
-    return { cfg, help, listIfaces, menu, web, dryRun, reportFrom };
+    return {
+      cfg, help, listIfaces, menu, web, dryRun, reportFrom, version,
+      analyze, alertsFile, evidence, evidenceDir,
+    };
   }
 
   function reportMeta(cap) {
@@ -201,6 +248,26 @@
       push(D.HELP_TEXT);
       return;
     }
+    if (parsed.version) {
+      push(`logger.sh ${D.VERSION}`);
+      return;
+    }
+    if (parsed.analyze !== null || parsed.evidence !== null || parsed.alertsFile !== null) {
+      push('[sandbox] Detection (--analyze) and evidence bundles (--evidence-bundle) run in the real CLI — they need Python 3.8+ and a real .pcap file, so they are not simulated here.', 'cli-dim');
+      return;
+    }
+    if (parsed.cfg.sessionAction && !parsed.dryRun) {
+      push('[sandbox] Background sessions (--session) manage real tcpdump processes and are not simulated in the browser demo.', 'cli-dim');
+      return;
+    }
+    if (parsed.cfg.outputFormat === 'json' && !parsed.dryRun) {
+      push('error: --output-format json is supported with --dry-run and --session start|list|status', 'cli-err');
+      return;
+    }
+    if (parsed.cfg.outputFormat === 'jsonl' && parsed.analyze === null) {
+      push('error: --output-format jsonl is only valid with --analyze', 'cli-err');
+      return;
+    }
     if (parsed.menu) {
       push('[sandbox] Launching the interactive TUI…', 'cli-dim');
       App.switchTab('tui');
@@ -235,7 +302,11 @@
       return;
     }
     if (parsed.dryRun) {
-      push(D.buildDryRun(parsed.cfg));
+      if (parsed.cfg.outputFormat === 'json') {
+        push(JSON.stringify(D.buildDryRunPlan(parsed.cfg)));
+      } else {
+        push(D.buildDryRun(parsed.cfg));
+      }
       return;
     }
 

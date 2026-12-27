@@ -24,28 +24,37 @@
 - [x] Real Codespaces sandbox (`.devcontainer/`): tcpdump + Python installed, real dashboard
       auto-started and opened on a forwarded port; web dashboard `--allowed-host` option for
       forwarded domains
+- [x] Iteration 5 — Operations: per-user installer/uninstaller (`scripts/install.sh`,
+      `scripts/uninstall.sh`, `Makefile`), `tcpdump-logger` / `tcpdump-logger-web` wrappers,
+      single `VERSION` source, docs in the installed tree
+
+### Agent-ready & safety
+- [x] `--version`, `--dry-run --output-format json` and JSONL/text outputs
+- [x] Stable exit codes (`0`/`2`/`3`/`4`/`5`) and machine-readable schema (`docs/tool-schema.json`,
+      `docs/CLI_CONTRACT.md`)
+- [x] Audit log (append-only JSONL, `0600`, `--audit-log`/`--no-audit`/`TCDUMP_AUDIT_DISABLED`,
+      `GET /api/audit?limit=N` on the dashboard)
+- [ ] Safe-by-default preset allowlist with an explicit raw-filter opt-in
+
+### Background monitoring
+- [x] Background capture sessions: `--session start|stop|status|tail|list|prune` with JSON output,
+      clean `SIGINT` stop, state under `TCDUMP_STATE_DIR`/XDG state dir
+- [x] Retention policy (`--session prune --older-than DAYS`) and optional systemd `--user` unit
+      template (`config/tcpdump-capture@.service.example`)
+
+### Detection & response
+- [x] Rule-based detection in `src/analyzer.py`: `ssh-bruteforce`, `port-scan`, `dns-anomaly`
+      (high volume, long qnames, many subdomains) on classic libpcap (Ethernet/VLAN/SLL/RAW/LOOP,
+      IPv4/IPv6, µs/ns, LE/BE)
+- [x] `--analyze FILE [--output-format jsonl|text] [--alerts-file PATH]`
+- [x] Evidence bundle: `--evidence-bundle FILE --evidence-dir DIR` (pcap, text+JSON summary,
+      alerts.jsonl, SHA-256 manifest, audit tail; duplicate runs get a `-2` suffix)
 
 ## Next — upcoming iterations (next months)
 
-### Iteration 5 — Operations
-- [ ] Install / packaging script (single-command setup)
-
-## Future — Modern cybersecurity roadmap
-
-### Agent-ready & safety
-- [ ] `--dry-run` e output JSON/JSONL strutturato
-- [ ] Codici di uscita stabili e schema machine-readable (`docs/tool-schema.json`)
-- [ ] Safe-by-default (allowlist preset, modalità raw filter esplicita)
-- [ ] Audit log locale delle azioni di cattura
-
-### Background monitoring
-- [ ] Sessioni di cattura: start/stop/status/tail
-- [ ] Policy di retention/rotazione e servizio systemd utente
-
-### Detection & response
-- [ ] Rilevamenti basati su regole (SSH brute force, port scan, anomalie DNS, beaconing)
-- [ ] Alert JSONL con evidenze e azioni consigliate
-- [ ] Export "evidence bundle" (pcap + report + alert)
+### Detection & response (next)
+- [ ] Beaconing detection and recommended actions per alert
+- [ ] Optional pcapng input (only classic libpcap today)
 
 ### Ecosystem integration
 - [ ] Export SIEM/CSV/JSON
@@ -53,6 +62,6 @@
 
 ## Ideas
 
-- [ ] Capture scheduling and retention policies
+- [ ] Capture scheduling and retention policies beyond manual `--session prune`
 - [ ] Automatic Wireshark integration
 - [ ] Cross-platform support notes (macOS / BSD)

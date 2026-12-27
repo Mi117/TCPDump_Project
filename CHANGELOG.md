@@ -7,6 +7,120 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-27
+
+Executes the rest of the roadmap: per-user installer, agent-ready CLI contract, local audit
+log, background capture sessions, rule-based detection and evidence bundles.
+
+### Added
+
+- **Installer / uninstaller** (`scripts/install.sh`, `scripts/uninstall.sh`, `Makefile`):
+  - `install.sh [--prefix DIR] [--dry-run] [--with-tcpdump]` copies the toolkit into
+    `PREFIX/lib/tcpdump-toolkit/` (default `PREFIX=~/.local`, no root needed) and writes
+    marked wrappers `PREFIX/bin/tcpdump-logger` (CLI/TUI/analyzer, `TCDUMP_PROG_NAME=tcpdump-logger`)
+    and `PREFIX/bin/tcpdump-logger-web` (dashboard, captures default to `$PWD/captures`).
+    Re-running upgrades in place; `--dry-run` changes nothing.
+  - `uninstall.sh [--prefix DIR] [--dry-run] [--purge]` removes only wrapper files carrying
+    the generated marker and the installed lib directory, never `.pcap` files; `--purge`
+    additionally removes the state directory (sessions + audit log); safe to run twice.
+  - `Makefile` targets: `install`, `dry-run-install`, `uninstall`, `test`, `lint`, `version`,
+    `demo`, `help`.
+  - Single version source: new [`VERSION`](VERSION) file (`1.2.0`) read by `src/logger.sh`
+    and `src/web_dashboard.py` (with an embedded fallback).
+- **Agent-ready CLI contract** ([`docs/CLI_CONTRACT.md`](docs/CLI_CONTRACT.md),
+  [`docs/tool-schema.json`](docs/tool-schema.json)):
+  - `--version` prints `<prog> <version>` (`TCDUMP_PROG_NAME` overrides the program name).
+  - Stable exit codes: `0` success, `2` usage/validation error, `3` missing dependency
+    (`tcpdump`, Python 3.8+), `4` not found (report/analyze/evidence file, session),
+    `5` runtime/capture failure.
+  - `--dry-run --output-format json` prints one JSON plan (`tool`, `version`, `dry_run`,
+    `argv`, `display`, `interface`, `output`, `preset`, `preset_expression`, `filter`,
+    `user_filter`, `count`, `rotate_time`, `rotate_size`, `stats_interval`, `summary`,
+    `summary_format`, `ssl_keys`, `requires_sudo`, `tcpdump_available`, `will_execute` and
+    `session` for `--session start`); notices are suppressed so stdout is only the JSON.
+    `--dry-run` no longer requires `tcpdump` to be installed.
+  - `--output-format text|json` for dry-run and session output, `jsonl|text` for `--analyze`;
+    invalid combinations exit `2`.
+- **Audit log** (`src/logger.sh`, `src/web_dashboard.py`):
+  - Append-only JSON Lines log (one event per action: `ts`, `tool`, `version`, `action`,
+    `result`, `user` + action fields), file mode `0600`, best effort (never breaks a command).
+  - Default path `<state>/audit.jsonl` where `<state>` = `TCDUMP_STATE_DIR` →
+    `$XDG_STATE_HOME/tcpdump-toolkit` → `~/.local/state/tcpdump-toolkit`; `--audit-log PATH`,
+    `TCDUMP_AUDIT_LOG`, `--no-audit`, `TCDUMP_AUDIT_DISABLED=1`.
+  - CLI actions: `preview`, `capture_start`, `capture_end`, `report`, `analyze`, `evidence`,
+    `session_start`, `session_stop`, `session_prune`; web actions (`tool:"web"`): `preview`,
+    `start`, `stop`, `end`, `summary`, `delete`, `remove_session`.
+  - Web options `--audit-log PATH` / `--no-audit` and read-only `GET /api/audit?limit=N`
+    (1–500, default 100; returns `{enabled, path, events}`; same Host/token guards as other
+    `/api/*` routes). Tokens, CSRF secrets and key material are never logged.
+- **Background sessions** (`--session start|stop|status|tail|list|prune`, `--session-name`,
+  `--lines`, `--older-than`):
+  - State under `<state>/sessions/<name>/{pid,started_at,ended_at,exit_code,stop_requested,output,argv.json,session.log}`;
+    children run detached (`setsid` when available), inherit the audit log, write
+    `capture_start`/`capture_end` events and a summary report.
+  - `start` validates options and `tcpdump`, refuses to overwrite a running session (exit `5`),
+    fails with exit `5` if the child exits immediately (prints the log tail), replaces a
+    finished session of the same name; default name `default`; names validated against
+    `[A-Za-z0-9][A-Za-z0-9_.-]{0,31}` (invalid → exit `2`).
+  - `stop` sends `SIGINT` to the process group (summary flush), escalates to `TERM`/`KILL`,
+    records `stop_requested`, and is idempotent (`already_stopped`).
+  - `status`/`start` print text or JSON (`--output-format json`), `list` prints a table or a
+    JSON array, `tail` prints the last `N` log lines, `prune` deletes finished sessions older
+    than `DAYS` (running ones are skipped).
+  - Optional systemd `--user` unit template:
+    [`config/tcpdump-capture@.service.example`](config/tcpdump-capture@.service.example).
+- **Detection & evidence** (`src/analyzer.py`, standard library only; `--analyze FILE`,
+  `--alerts-file PATH`, `--evidence-bundle FILE --evidence-dir DIR`):
+  - Classic libpcap reader: little/big endian, microsecond/nanosecond magic, link types
+    Ethernet (with 802.1Q/802.1ad VLAN tags), Linux SLL, raw IP, BSD `NULL`/`LOOP`;
+    IPv4 + IPv6 (extension headers), TCP/UDP; malformed packets skipped, truncated tails
+    tolerated; pcapng rejected with exit `5`; limits 200,000 packets and 50 alerts per rule.
+  - Rules: `ssh-bruteforce` (≥ 8 SYNs to port 22 per source/destination within 60 s, high),
+    `port-scan` (≥ 10 distinct TCP ports within 10 s, medium; escalates once to high at ≥ 20
+    ports, 30 s cooldown), `dns-anomaly` (high-volume: ≥ 20 queries per qname/60 s, medium;
+    long-qname: ≥ 60 chars, low; many-subdomains: ≥ 15 distinct qnames under one base domain
+    within 60 s, high).
+  - Alerts are JSONL (`ts`, `rule`, `severity`, `message`, `src`, optional `dst`, `count`,
+    `window_seconds`, `details`) or text; `--alerts-file` writes them to a file and prints
+    `[analyze] N alert(s) ...` on stderr.
+  - Evidence bundle: `DIR/evidence-<stem>-<UTCstamp>/` (suffix `-2`, `-3`, ... on collision)
+    containing a byte-for-byte copy of the pcap, `summary.txt` + `summary.json` (produced via
+    `logger.sh --report-from`), `alerts.jsonl` and `manifest.json` (`tool`, `version`,
+    `created_at`, `source`, `source_file`, `packets_analyzed`, `alerts` totals/by_rule,
+    `summary` paths, `command.argv`, `audit` path + last ≤ 20 events, SHA-256 `files` list).
+    Partial bundles are removed on failure.
+- **Browser sandbox (demo) synced to 1.2.0**: CLI tab adds `--version`,
+  `--output-format json|text|jsonl`, `--dry-run --output-format json` (same field names as
+  `logger.sh`), accepts `--session/--audit-log/--no-audit`, honest "[sandbox] ... not simulated"
+  notes for `--analyze`, `--evidence-bundle`, `--alerts-file` and non-dry-run `--session`;
+  version strings updated; CTA shows the installer.
+- **Tests**:
+  - `tests/test_analyzer.py` (new): synthetic pcap builder covering all three rules and their
+    thresholds/negatives, link types, endianness, µs/ns precision, VLAN, IPv6, TCP options,
+    malformed/truncated input, bad magic/pcapng errors, CLI formats/exit codes, `--alerts-file`,
+    and `--evidence-bundle` (contents, manifest SHA-256/counts/audit tail, `-2` suffix,
+    `--no-audit`, failure cleanup) through `logger.sh`.
+  - `tests/test_web_dashboard.py`: `test_12_audit_log` (audit events for preview/start/end/stop/
+    summary/delete, `GET /api/audit`, limit validation, no token/CSRF leakage, `0600` mode,
+    `--no-audit`); tests default to `TCDUMP_AUDIT_DISABLED=1` so they never write to the real
+    state directory.
+  - `tests/test_scripts.sh`: installer/uninstaller checks (temp prefix, wrappers, idempotent
+    reinstall, uninstall keeps captures and unmarked scripts, `--purge`), CLI contract checks
+    (exit codes 0/2/3/4/5, restricted PATH, JSON dry-run fields + schema validation via
+    `docs/tool-schema.json`, session dry-run plan), audit log checks (preview/report/capture
+    events, `--no-audit`, `TCDUMP_AUDIT_DISABLED`, `XDG_STATE_HOME` default, `0600` mode) and
+    background session checks (start/status/tail/list/stop/restart/exit/prune/errors, failed
+    immediate start, audit correlation) using fake `sudo`/`tcpdump` only.
+- **Documentation**: `docs/CLI_CONTRACT.md`, `docs/tool-schema.json`; README, `docs/USAGE.md`,
+  `docs/ARCHITECTURE.md`, `docs/SANDBOX.md`, `ROADMAP.md` updated for 1.2.0.
+
+### Fixed
+
+- `--stats-interval`/`--summary` capture finalisation now escalates `SIGINT` → `SIGTERM` →
+  `SIGKILL` for the child tcpdump so a session stop can never hang when the child ignores
+  `SIGINT`; the summary report receives the output path explicitly.
+- Web dashboard tests no longer write to the developer's real state directory.
+
 ## [1.1.0] - 2026-12-26
 
 Adds a one-click "try it" path: an instant, safe browser sandbox (GitHub Pages) and a
@@ -138,6 +252,7 @@ interactive terminal UI and the local web dashboard.
   read, so text and JSON reports are always produced. This fixes the smoke checks
   failing on Linux CI runners where `tcpdump` is installed.
 
-[Unreleased]: https://github.com/Mi117/TCPDump_Project/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Mi117/TCPDump_Project/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Mi117/TCPDump_Project/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Mi117/TCPDump_Project/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Mi117/TCPDump_Project/releases/tag/v1.0.0

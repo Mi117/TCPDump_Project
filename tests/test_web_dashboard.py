@@ -93,6 +93,13 @@ class DashboardProcess:
         run_env.pop("TCDUMP_WEB_TOKEN", None)
         if env:
             run_env.update(env)
+        # Keep tests from writing to the developer's real state directory
+        # unless a test explicitly configures an audit log.
+        configured = bool(env and ("TCDUMP_AUDIT_LOG" in env or "TCDUMP_AUDIT_DISABLED" in env))
+        if configured and "TCDUMP_AUDIT_DISABLED" not in (env or {}):
+            run_env.pop("TCDUMP_AUDIT_DISABLED", None)
+        elif not configured and not any(a in ("--audit-log", "--no-audit") for a in (extra_args or [])):
+            run_env["TCDUMP_AUDIT_DISABLED"] = "1"
         self.proc = subprocess.Popen(
             cmd, cwd=str(ROOT), env=run_env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -633,7 +640,7 @@ class DashboardTests(unittest.TestCase):
                                     cwd=str(ROOT), capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0)
             for flag in ("--host", "--port", "--capture-dir", "--token", "--logger",
-                         "--allowed-host"):
+                         "--allowed-host", "--audit-log", "--no-audit"):
                 self.assertIn(flag, result.stdout)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -668,6 +675,152 @@ class DashboardTests(unittest.TestCase):
                 self.assertEqual(status, 403, bad_host)
         finally:
             dash.stop()
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_12_audit_log(self):
+        tmp = tempfile.mkdtemp(prefix="tcpdump-web-audit-")
+        capture_dir = Path(tmp) / "captures"
+        audit = Path(tmp) / "state" / "audit.jsonl"
+        token = "audit-secret-token-987654"
+        dash = DashboardProcess(
+            capture_dir,
+            extra_args=["--token", token],
+            env={"TCDUMP_AUDIT_LOG": str(audit)},
+        )
+        try:
+            url = dash.url
+            csrf = dash.csrf_token(token=token)
+
+            def read_events():
+                if not audit.is_file():
+                    return []
+                return [json.loads(line) for line in audit.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+            def sessions():
+                status, _h, raw = http(url, path="/api/state", token=token)
+                self.assertEqual(status, 200, raw)
+                return as_json(raw)["sessions"]
+
+            # GET /api/audit follows the same auth + Host guards as other API routes.
+            status, _h, _raw = http(url, path="/api/audit")
+            self.assertEqual(status, 401)
+            status, _h, raw = http(url, path="/api/audit", token=token)
+            self.assertEqual(status, 200, raw)
+            data = as_json(raw)
+            self.assertTrue(data["enabled"])
+            self.assertEqual(data["path"], str(audit))
+            self.assertEqual(data["events"], [])
+            for bad in ("0", "501", "abc", "-1"):
+                status, _h, _raw = http(url, path=f"/api/audit?limit={bad}", token=token)
+                self.assertEqual(status, 400, bad)
+
+            # preview -> audited
+            payload = {"interface": "eth0", "preset": "dns", "output": "audit.pcap",
+                       "filter": "host 1.2.3.4"}
+            status, _h, raw = http(url, method="POST", path="/api/captures/preview",
+                                   body=payload, csrf=csrf, token=token)
+            self.assertEqual(status, 200, raw)
+            events = read_events()
+            self.assertEqual(events[-1]["action"], "preview")
+            self.assertEqual(events[-1]["result"], "ok")
+            self.assertEqual(events[-1]["tool"], "web")
+            self.assertEqual(events[-1]["output"], "audit.pcap")
+            self.assertEqual(events[-1]["interface"], "eth0")
+            self.assertEqual(events[-1]["preset"], "dns")
+            self.assertEqual(events[-1]["filter"], "host 1.2.3.4")
+            self.assertIn("argv", events[-1])
+            self.assertEqual(events[-1]["version"], (ROOT / "VERSION").read_text(encoding="utf-8").strip())
+            self.assertIn("ts", events[-1])
+
+            # start (natural exit) -> start + end events
+            status, _h, raw = http(url, method="POST", path="/api/captures/start",
+                                   body={**payload, "count": 3}, csrf=csrf, token=token)
+            self.assertEqual(status, 201, raw)
+            sid = as_json(raw)["session"]["id"]
+            wait_until(lambda: next((s for s in sessions() if s["id"] == sid and s["status"] != "running"), None),
+                       10.0, label="audit capture natural exit")
+            events = read_events()
+            starts = [e for e in events if e["action"] == "start"]
+            self.assertEqual(starts[-1]["result"], "ok")
+            self.assertEqual(starts[-1]["session"], sid)
+            self.assertEqual(starts[-1]["output"], "audit.pcap")
+            self.assertIsInstance(starts[-1]["pid"], int)
+            ends = [e for e in events if e["action"] == "end" and e["session"] == sid]
+            self.assertEqual(len(ends), 1)
+            self.assertEqual(ends[0]["exit_code"], 0)
+            self.assertEqual(ends[0]["status"], "exited")
+
+            # start (long-running) + stop -> stop + end events
+            status, _h, raw = http(url, method="POST", path="/api/captures/start",
+                                   body={"output": "audit-long.pcap", "overwrite": True},
+                                   csrf=csrf, token=token)
+            self.assertEqual(status, 201, raw)
+            sid2 = as_json(raw)["session"]["id"]
+            wait_until(lambda: any(s["id"] == sid2 and s["status"] == "running" for s in sessions()),
+                       10.0, label="second capture running")
+            status, _h, raw = http(url, method="POST", path=f"/api/sessions/{sid2}/stop",
+                                   body={}, csrf=csrf, token=token)
+            self.assertEqual(status, 200, raw)
+            wait_until(lambda: next((s for s in sessions() if s["id"] == sid2 and s["status"] == "stopped"), None),
+                       10.0, label="second capture stopped")
+            events = read_events()
+            self.assertEqual([e for e in events if e["action"] == "stop"][-1]["session"], sid2)
+            ends = [e for e in events if e["action"] == "end" and e["session"] == sid2]
+            self.assertEqual(len(ends), 1)
+            self.assertEqual(ends[0]["status"], "stopped")
+
+            # summary + delete -> audited
+            status, _h, raw = http(url, path="/api/captures/audit.pcap/summary?format=json", token=token)
+            self.assertEqual(status, 200, raw)
+            status, _h, raw = http(url, method="DELETE", path="/api/captures/audit.pcap",
+                                   csrf=csrf, token=token)
+            self.assertEqual(status, 200, raw)
+            events = read_events()
+            self.assertEqual([e for e in events if e["action"] == "summary"][-1]["result"], "ok")
+            self.assertEqual([e for e in events if e["action"] == "summary"][-1]["name"], "audit.pcap")
+            self.assertEqual([e for e in events if e["action"] == "delete"][-1]["name"], "audit.pcap")
+
+            # Every line is a JSON object and no token / CSRF secret leaks.
+            raw_text = audit.read_text(encoding="utf-8")
+            for line in raw_text.splitlines():
+                self.assertIsInstance(json.loads(line), dict)
+            self.assertNotIn(token, raw_text)
+            self.assertNotIn(csrf, raw_text)
+            if os.name == "posix":
+                self.assertEqual(audit.stat().st_mode & 0o777, 0o600)
+
+            # GET /api/audit?limit=N returns the tail of the JSONL file.
+            all_events = read_events()
+            status, _h, raw = http(url, path="/api/audit?limit=2", token=token)
+            self.assertEqual(status, 200, raw)
+            tail = as_json(raw)["events"]
+            self.assertEqual(tail, all_events[-2:])
+        finally:
+            dash.stop()
+
+        # --no-audit disables the web audit log completely.
+        try:
+            dash2 = DashboardProcess(
+                capture_dir,
+                extra_args=["--no-audit"],
+                env={"TCDUMP_AUDIT_LOG": str(audit)},
+            )
+            try:
+                before = audit.read_text(encoding="utf-8")
+                status, _h, raw = http(dash2.url, path="/api/audit")
+                self.assertEqual(status, 200, raw)
+                data = as_json(raw)
+                self.assertFalse(data["enabled"])
+                self.assertIsNone(data["path"])
+                self.assertEqual(data["events"], [])
+                csrf2 = dash2.csrf_token()
+                status, _h, raw = http(dash2.url, method="POST", path="/api/captures/preview",
+                                       body={"output": "no-audit.pcap"}, csrf=csrf2)
+                self.assertEqual(status, 200, raw)
+                self.assertEqual(audit.read_text(encoding="utf-8"), before)
+            finally:
+                dash2.stop()
+        finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
 

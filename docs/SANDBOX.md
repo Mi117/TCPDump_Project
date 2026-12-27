@@ -41,9 +41,14 @@ demo/
   and `[stats]` lines, browse captures, open text/JSON summaries (`--report-from`), download
   valid `.pcap` files (openable in Wireshark) and delete files. Two captures are seeded:
   `dns-sandbox.pcap` and `https-sandbox.pcap`.
-- **Terminal · CLI** tab — `--help`, `--dry-run` (all presets, filters, rotation, stats
-  interval, TLS key path, `sudo` prefix, quoted filters), `--list-interfaces`,
-  `--report-from FILE` with `--summary-format text|json`, `--web`, `--menu`, `clear`.
+- **Terminal · CLI** tab — `--help`, `--version`, `--dry-run` (all presets, filters, rotation,
+  stats interval, TLS key path, `sudo` prefix, quoted filters) and
+  `--dry-run --output-format json` (same plan fields as `logger.sh`), `--list-interfaces`,
+  `--report-from FILE` with `--summary-format text|json`, `--web`, `--menu`, `clear`, and
+  the v1.2.0 flags `--session`, `--audit-log`, `--no-audit`. Features that need real
+  processes or Python (`--session` beyond a dry-run, `--analyze`, `--evidence-bundle`,
+  `--alerts-file`) are accepted and print an honest `[sandbox] … not simulated` note; invalid
+  combinations (e.g. non-dry-run `--output-format json`) show the real error and exit code.
 - **Interactive TUI** tab — the same screens as `src/menu.sh`: capture wizard with live
   preview, quick presets, live monitor, summary from PCAP, TLS/Wireshark helper, settings
   (config example), help and exit, driven by mouse clicks or the keyboard
@@ -51,8 +56,9 @@ demo/
 - **Guided tour** — six steps: prefill an HTTPS capture, generate the dry-run preview, start
   the simulated capture, stop it gracefully, inspect the summary/JSON/download, then jump to
   the install steps. The tour bar stays on screen while the page scrolls to the target.
-- **Get the full app** — three copyable command blocks (clone, install, run) plus links to the
-  release, source and docs.
+- **Get the full app** — copyable command blocks (clone, `./scripts/install.sh` + the
+  `tcpdump-logger` / `tcpdump-logger-web` launchers, run) plus links to the release, source
+  and docs.
 
 ### Safety properties
 
@@ -77,6 +83,12 @@ demo/
 | Capture execution (`logger.sh` / `tcpdump` are never run) | `.pcap` downloads: valid classic libpcap (magic `0xa1b2c3d4`, Ethernet link type, correct IPv4/TCP/UDP lengths and checksums) with simulated packets |
 | Session logs, `[stats]` lines, timings | Summary text/JSON structure and the argv/dry-run command text built by `sample-data.js` |
 | Seed files `dns-sandbox.pcap` and `https-sandbox.pcap` | Form validation rules (output names, path traversal, conflicts, running duplicates, numeric ranges) |
+| `--dry-run --output-format json` plan built in JS (`buildDryRunPlan`) | Same field names and values as `logger.sh`'s JSON plan (checked by the CLI e2e) |
+| `--session`, `--analyze`, `--evidence-bundle`, `--alerts-file`: honest `[sandbox] … not simulated` notes | Real exit-code-2 errors for invalid option combinations, like `logger.sh` |
+
+Not simulated in the browser: real background sessions, audit-log files, detection rules,
+evidence bundles, and any traffic capture. Use the Codespaces sandbox or a local install for
+those; the real CLI contract is in [`CLI_CONTRACT.md`](CLI_CONTRACT.md).
 
 ### Preview locally
 
@@ -165,9 +177,14 @@ Manual equivalent outside Codespaces:
 
 ```bash
 ./src/logger.sh --help
-./src/logger.sh --dry-run --preset dns -i any -o dns.pcap
+./src/logger.sh --version
+./src/logger.sh --dry-run --preset dns -i any -o dns.pcap --output-format json
 ./src/logger.sh --menu                      # TUI (needs a TTY; use the Codespaces terminal)
 ./src/logger.sh --web --port 8081           # a second dashboard instance if needed
+./src/logger.sh --session start --session-name dns --preset dns -o captures/dns.pcap
+./src/logger.sh --session list && ./src/logger.sh --session stop --session-name dns
+./src/logger.sh --analyze captures/dns.pcap --output-format text
+./scripts/install.sh --prefix "$HOME/.local" && tcpdump-logger --version
 bash tests/test_scripts.sh                  # full test suite inside the container
 sudo tcpdump -D                             # list interfaces
 ```
@@ -202,9 +219,11 @@ Logs and pid file: `${TMPDIR:-/tmp}/tcpdump-sandbox/dashboard.{log,pid}`.
   shared-resource, ephemeral environment and captures only traffic visible inside the
   container (not your local network).
 - **Verification** — the demo is exercised end-to-end in a headless browser (boot, guided
-  tour, dashboard/CLI/TUI flows, downloads, clipboard, responsive layout, no console errors
-  and no external requests) and `tests/test_scripts.sh` statically checks `demo/`, the Pages
-  workflow and `devcontainer.json`; the dashboard's forwarded-host behavior is covered by
+  tour, dashboard/CLI/TUI flows, `--version`, JSON dry-run plan, sandbox notes for
+  `--session`/`--analyze`/`--evidence-bundle`, downloads, clipboard, responsive layout, no
+  console errors and no external requests) and `tests/test_scripts.sh` statically checks
+  `demo/` (including that the demo version matches `VERSION`), the Pages workflow and
+  `devcontainer.json`; the dashboard's forwarded-host behavior is covered by
   `tests/test_web_dashboard.py` (`test_11_allowed_hosts_for_forwarded_domains`). The
   Codespaces container itself is not booted by CI, so a first live Codespaces launch remains
   the definitive check of that path.

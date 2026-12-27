@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mi117.github.io/TCPDump_Project/tool-schema.json",
+  "title": "TCPDump_Project logger --dry-run plan",
+  "description": "JSON document printed on stdout by `./src/logger.sh --dry-run --output-format json` (v1.2.0). It is a pure preview: nothing is captured, sudo/tcpdump is not executed (`will_execute` is always false). The same schema is emitted by `tcpdump-logger` installed with scripts/install.sh except that `tool` reflects TCDUMP_PROG_NAME (for example \"tcpdump-logger\"). See docs/CLI_CONTRACT.md for the stable exit-code and stream contract, plus the $defs for alerts, audit events and session records.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tool",
+    "version",
+    "dry_run",
+    "argv",
+    "display",
+    "interface",
+    "output",
+    "preset",
+    "preset_expression",
+    "filter",
+    "user_filter",
+    "count",
+    "rotate_time",
+    "rotate_size",
+    "stats_interval",
+    "summary",
+    "summary_format",
+    "ssl_keys",
+    "requires_sudo",
+    "tcpdump_available",
+    "will_execute"
+  ],
+  "properties": {
+    "tool": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Program name shown to the user: basename of $0, or $TCDUMP_PROG_NAME when set by an installed wrapper (\"logger.sh\", \"tcpdump-logger\").",
+      "examples": ["logger.sh", "tcpdump-logger"]
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-.+][0-9A-Za-z.-]+)?$",
+      "description": "Toolkit version read from the repository VERSION file.",
+      "examples": ["1.2.0"]
+    },
+    "dry_run": {
+      "const": true
+    },
+    "argv": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 2,
+      "description": "Exact argument vector that would be executed: [\"sudo\", \"tcpdump\", \"-i\", <interface>, \"-w\", <output>, ...]. Filter words are split on whitespace exactly as the shell would pass them (no shell is involved at execution time).",
+      "examples": [["sudo", "tcpdump", "-i", "eth0", "-w", "dns.pcap", "-G", "600", "-C", "2", "port", "53"]]
+    },
+    "display": {
+      "type": "string",
+      "description": "Human-readable single-line rendering of argv (space-joined, for logs/UI only; do not parse)."
+    },
+    "interface": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Capture interface passed to tcpdump -i (default \"any\").",
+      "examples": ["any", "eth0"]
+    },
+    "output": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Output .pcap path passed to tcpdump -w (default \"capture.pcap\").",
+      "examples": ["capture.pcap", "dns.pcap"]
+    },
+    "preset": {
+      "type": "string",
+      "enum": ["", "ssh", "http", "https", "http-https", "web", "dns"],
+      "description": "Filter preset name (empty when no --preset was given). \"web\" is accepted as an alias of \"http-https\"."
+    },
+    "preset_expression": {
+      "type": "string",
+      "description": "tcpdump filter expression of the preset (empty when preset is empty): ssh=port 22, http=port 80, https=port 443, http-https/web=port 80 or port 443, dns=port 53."
+    },
+    "filter": {
+      "type": "string",
+      "description": "Effective tcpdump filter placed on the command line. With a preset and a custom filter this is \"(<preset_expression>) and (<user_filter>)\"."
+    },
+    "user_filter": {
+      "type": "string",
+      "description": "Raw value of -f/--filter as supplied by the user (empty when not given)."
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Stop after this many packets (-c); 0 means unlimited and -c is omitted from argv."
+    },
+    "rotate_time": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Rotate output every N seconds (-G); 0 disables rotation and -G is omitted from argv."
+    },
+    "rotate_size": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Rotate output after N megabytes (-C); 0 disables rotation and -C is omitted from argv."
+    },
+    "stats_interval": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Seconds between live [stats] lines on stderr (0 = off). Managed by logger.sh, not passed to tcpdump."
+    },
+    "summary": {
+      "type": "boolean",
+      "description": "True when a capture summary report is printed/written at the end (--summary, --summary-file)."
+    },
+    "summary_format": {
+      "type": "string",
+      "enum": ["text", "json"],
+      "description": "Format of the capture summary report."
+    },
+    "ssl_keys": {
+      "type": "string",
+      "description": "Value exported as SSLKEYLOGFILE for the capture (-k); empty when not set."
+    },
+    "requires_sudo": {
+      "const": true,
+      "description": "Capturing raw packets requires root or sudo; argv always starts with sudo."
+    },
+    "tcpdump_available": {
+      "type": "boolean",
+      "description": "True when a tcpdump executable is on PATH. --dry-run never requires tcpdump, so false is valid in the plan."
+    },
+    "will_execute": {
+      "const": false,
+      "description": "Always false for --dry-run."
+    },
+    "session": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$",
+      "description": "Present only with `--dry-run --session start`: the session name that would be used (default \"default\")."
+    }
+  },
+  "$defs": {
+    "alert": {
+      "title": "Analyzer alert (one JSON object per line from --analyze)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ts", "rule", "severity", "message", "src"],
+      "properties": {
+        "ts": { "type": "string", "format": "date-time", "description": "UTC timestamp of the triggering packet (YYYY-MM-DDTHH:MM:SSZ)." },
+        "rule": { "type": "string", "enum": ["ssh-bruteforce", "port-scan", "dns-anomaly"] },
+        "severity": { "type": "string", "enum": ["low", "medium", "high"] },
+        "message": { "type": "string" },
+        "src": { "type": "string", "description": "Source IP address." },
+        "dst": { "type": "string", "description": "Destination IP address (present for network rules)." },
+        "count": { "type": "integer", "minimum": 1, "description": "Events observed when the alert fired." },
+        "window_seconds": { "type": "number", "minimum": 1, "description": "Sliding window used by the rule (absent for single-packet rules)." },
+        "details": {
+          "type": "object",
+          "description": "Rule-specific fields: ssh-bruteforce {dst_port}; port-scan {ports:[...]}; dns-anomaly {kind: high-volume|long-qname|many-subdomains, qname/qtype or base/examples/length}."
+        }
+      }
+    },
+    "audit_event": {
+      "title": "Audit log event (one JSON object per line in audit.jsonl)",
+      "type": "object",
+      "required": ["ts", "tool", "version", "action", "result", "user"],
+      "properties": {
+        "ts": { "type": "string", "format": "date-time" },
+        "tool": { "type": "string", "enum": ["logger.sh", "web"] },
+        "version": { "type": "string" },
+        "action": {
+          "type": "string",
+          "description": "logger.sh: preview, report, analyze, evidence, capture_start, capture_end, session_start, session_stop, session_prune. web: preview, start, stop, end, summary, delete, remove_session."
+        },
+        "result": { "type": "string", "description": "ok, error, failed, already_stopped, ..." },
+        "user": { "type": "string", "description": "OS user name (from USER/LOGNAME); never a token or credential." },
+        "output": { "type": "string" },
+        "interface": { "type": "string" },
+        "preset": { "type": "string" },
+        "filter": { "type": "string" },
+        "args": { "type": "array", "items": { "type": "string" }, "description": "Original logger.sh arguments (argv form)." },
+        "argv": { "type": "array", "items": { "type": "string" }, "description": "tcpdump argv or web capture argv." },
+        "session": { "type": "string" },
+        "pid": { "type": "integer" },
+        "exit_code": { "type": "integer" },
+        "duration_seconds": { "type": "integer" },
+        "name": { "type": "string" },
+        "format": { "type": "string" },
+        "summary_format": { "type": "string" },
+        "summary_file": { "type": "string" },
+        "alerts_file": { "type": "string" },
+        "bundle": { "type": "string" },
+        "status": { "type": "string" },
+        "will_execute": { "type": "boolean" },
+        "error": { "type": "string" }
+      }
+    },
+    "session": {
+      "title": "Background session record (--session start|status|list with --output-format json)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "status", "pid", "output", "started_at", "ended_at", "exit_code", "log", "argv"],
+      "properties": {
+        "name": { "type": "string" },
+        "status": { "type": "string", "enum": ["running", "stopped", "exited", "failed", "unknown"] },
+        "pid": { "type": ["integer", "null"] },
+        "output": { "type": "string", "description": "Absolute path of the capture output." },
+        "started_at": { "type": ["integer", "null"], "description": "Unix epoch seconds." },
+        "ended_at": { "type": ["integer", "null"], "description": "Unix epoch seconds once finished." },
+        "exit_code": { "type": ["integer", "null"] },
+        "log": { "type": "string", "description": "Absolute path of the session log file." },
+        "argv": { "type": "array", "items": { "type": "string" }, "description": "logger.sh arguments used by the background capture." }
+      }
+    }
+  }
+}

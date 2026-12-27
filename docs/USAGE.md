@@ -5,7 +5,8 @@
 - Linux (Debian / Kali tested)
 - `tcpdump`
 - `sudo` / root for capture
-- *optional:* Python 3.8+ for the web dashboard (`--web`; standard library only)
+- *optional:* Python 3.8+ for the web dashboard (`--web`), `--analyze` and `--evidence-bundle`
+  (standard library only)
 - *optional:* Wireshark for analysis, Chrome/Chromium for `SSLKEYLOGFILE`
 
 ```bash
@@ -24,7 +25,30 @@ sudo apt update && sudo apt install -y tcpdump
   and Python 3, `start-demo.sh` starts the real `./src/logger.sh --web` on
   `127.0.0.1:8080`, and port 8080 is forwarded and opened in your browser. See
   [`SANDBOX.md`](SANDBOX.md) for details and for `--allowed-host`.
-- **Local install** — follow the examples below; the sandbox code is not needed at runtime.
+- **Local install** — `./scripts/install.sh` (see [Install](#install)); the sandbox code is not
+  needed at runtime.
+
+## Install
+
+`scripts/install.sh` installs the toolkit for the current user — no root needed, default
+prefix `~/.local`:
+
+```bash
+./scripts/install.sh                 # copy to ~/.local/lib/tcpdump-toolkit + wrappers in ~/.local/bin
+./scripts/install.sh --prefix /opt/toolkit
+./scripts/install.sh --dry-run       # print what would happen, change nothing
+./scripts/install.sh --with-tcpdump  # also apt-get install tcpdump when it is missing
+make install                         # same as ./scripts/install.sh --prefix "$(PREFIX)"
+```
+
+- Installed tree: `PREFIX/lib/tcpdump-toolkit/` with `src/`, `VERSION`, `config/`, `docs/`,
+  `README.md`, `CHANGELOG.md`, `LICENSE`.
+- Wrappers: `PREFIX/bin/tcpdump-logger` (CLI/TUI/analyzer; `--version` prints
+  `tcpdump-logger 1.2.0`) and `PREFIX/bin/tcpdump-logger-web` (dashboard; captures default to
+  `$PWD/captures` unless `TCDUMP_CAPTURE_DIR` is set). Re-running upgrades in place.
+- Uninstall: `./scripts/uninstall.sh [--prefix DIR] [--dry-run] [--purge]` removes only wrappers
+  carrying the generated marker and the lib directory; `.pcap` files are never touched.
+  `--purge` also removes the state directory (sessions + audit log). Safe to run twice.
 
 ## Unified tool: `src/logger.sh`
 
@@ -106,6 +130,124 @@ and agent-driven workflows:
 ```
 
 `--dry-run` does not require `tcpdump` to be installed and does not capture any traffic.
+
+### Agent-ready CLI (`--version`, JSON plans, exit codes)
+
+```bash
+./src/logger.sh --version                                  # logger.sh 1.2.0
+./src/logger.sh --dry-run --preset dns -f "host 8.8.8.8" --output-format json
+```
+
+The JSON plan contains the exact argv plus parsed fields (`tool`, `version`, `dry_run`,
+`argv`, `display`, `interface`, `output`, `preset`, `preset_expression`, `filter`,
+`user_filter`, `count`, `rotate_time`, `rotate_size`, `stats_interval`, `summary`,
+`summary_format`, `ssl_keys`, `requires_sudo`, `tcpdump_available`, `will_execute`, and
+`session` for `--session start`). Notices go to stderr/suppressed, so stdout is only JSON.
+The schema is [`tool-schema.json`](tool-schema.json) and the full contract is
+[`CLI_CONTRACT.md`](CLI_CONTRACT.md).
+
+Stable exit codes: `0` success, `2` usage/validation error, `3` missing dependency
+(`tcpdump`, Python 3.8+), `4` not found (report/analyze/evidence file, session), `5`
+runtime/capture failure (including "session already running" and a session that dies
+immediately).
+
+### Audit log
+
+Every CLI action that previews, captures, reports, analyzes, builds evidence or manages a
+session appends one JSON line to an append-only audit log (mode `0600`):
+
+```
+<state>/audit.jsonl
+```
+
+`<state>` is `$TCDUMP_STATE_DIR`, else `$XDG_STATE_HOME/tcpdump-toolkit`, else
+`~/.local/state/tcpdump-toolkit`. Each event has `ts`, `tool`, `version`, `action`, `result`,
+`user` and action-specific fields; tokens, CSRF secrets and key material are never logged.
+Audit failures are best effort and never break a command.
+
+```bash
+./src/logger.sh --dry-run --audit-log /tmp/audit.jsonl   # explicit path (or TCDUMP_AUDIT_LOG)
+./src/logger.sh --no-audit -o capture.pcap               # disable for one run (or TCDUMP_AUDIT_DISABLED=1)
+```
+
+Actions: `preview`, `capture_start`, `capture_end`, `report`, `analyze`, `evidence`,
+`session_start`, `session_stop`, `session_prune`; the web dashboard logs with `tool: "web"`
+(`preview`, `start`, `stop`, `end`, `summary`, `delete`, `remove_session`).
+
+### Background sessions
+
+Manage detached captures with metadata under `<state>/sessions/<name>/`:
+
+```bash
+./src/logger.sh --session start --session-name dns --preset dns -o dns.pcap
+./src/logger.sh --session status --session-name dns                # text
+./src/logger.sh --session status --session-name dns --output-format json
+./src/logger.sh --session tail --session-name dns --lines 20
+./src/logger.sh --session list                                     # table (or --output-format json)
+./src/logger.sh --session stop --session-name dns
+./src/logger.sh --session prune --older-than 7
+```
+
+- Names match `[A-Za-z0-9][A-Za-z0-9_.-]{0,31}` (default `default`); invalid names exit `2`.
+- `start` validates options and `tcpdump` before spawning (exit `3` if missing), refuses to
+  overwrite a running session (exit `5`), fails with exit `5` (printing the log tail) when the
+  child exits immediately, and replaces a finished session of the same name. The child runs in
+  its own session (`setsid`), writes `pid`, `started_at`, `ended_at`, `exit_code`,
+  `stop_requested`, `output`, `argv.json` and `session.log`, inherits the audit log and sends
+  `capture_start` / `capture_end`; it always finishes with a summary report.
+- `stop` sends `SIGINT` to the process group so the logger flushes its summary, escalates to
+  `SIGTERM` then `SIGKILL`, and is idempotent (an already stopped session reports
+  `already_stopped` and exits `0`).
+- Status values: `running`, `stopped`, `exited`, `failed`, `unknown`.
+- `prune` deletes finished sessions whose `ended_at` is older than `DAYS` (default `7`); running
+  sessions are skipped.
+- Optional systemd `--user` unit template:
+  [`../config/tcpdump-capture@.service.example`](../config/tcpdump-capture@.service.example).
+  It runs `tcpdump-logger` in the foreground under systemd (with `KillSignal=SIGINT` so the
+  summary is flushed) instead of using `--session` — pick one mechanism:
+
+  ```bash
+  mkdir -p ~/.config/systemd/user
+  cp config/tcpdump-capture@.service.example ~/.config/systemd/user/tcpdump-capture@.service
+  # edit ExecStart: capture options and output path (uses ~/.local/bin/tcpdump-logger)
+  systemctl --user daemon-reload
+  systemctl --user enable --now tcpdump-capture@dns.service
+  journalctl --user -u tcpdump-capture@dns.service -f
+  ```
+
+### Detection & evidence (`--analyze`, `--evidence-bundle`)
+
+`src/analyzer.py` (Python 3.8+, standard library only) reads classic libpcap files — Ethernet
+(with 802.1Q/802.1ad VLAN tags), Linux SLL, raw IP, BSD `NULL`/`LOOP`; little/big endian;
+microsecond/nanosecond timestamps; IPv4 and IPv6 (extension headers) over TCP/UDP. Malformed
+packets are skipped, truncated tails are tolerated, pcapng is rejected with exit `5`. Limits:
+200,000 packets, 50 alerts per rule.
+
+```bash
+./src/logger.sh --analyze capture.pcap                           # JSONL alerts on stdout
+./src/logger.sh --analyze capture.pcap --output-format text      # human-readable
+./src/logger.sh --analyze capture.pcap --alerts-file alerts.jsonl
+./src/logger.sh --evidence-bundle capture.pcap --evidence-dir evidence/
+```
+
+| Rule | Trigger | Severity |
+|---|---|---|
+| `ssh-bruteforce` | ≥ 8 TCP SYNs to port 22 from the same source to the same destination within 60 s | high |
+| `port-scan` | ≥ 10 distinct TCP ports from one source within 10 s (one medium alert at the threshold, one escalation to high at ≥ 20 ports, 30 s cooldown) | medium / high |
+| `dns-anomaly` (volume) | ≥ 20 queries for the same qname within 60 s | medium |
+| `dns-anomaly` (long qname) | query name ≥ 60 characters | low |
+| `dns-anomaly` (many subdomains) | ≥ 15 distinct query names under one base domain within 60 s | high |
+
+Each alert is a JSON object (`ts`, `rule`, `severity`, `message`, `src`, optional `dst`,
+`count`, `window_seconds`, `details`). With `--alerts-file PATH` alerts go to the file and
+`[analyze] N alert(s) ...` is printed on stderr instead.
+
+`--evidence-bundle FILE --evidence-dir DIR` creates
+`DIR/evidence-<stem>-<UTCstamp>/` (a `-2`, `-3`, ... suffix on collision) containing a copy of
+the pcap, `summary.txt` and `summary.json` (from `--report-from`), `alerts.jsonl`,
+`manifest.json` (`tool`, `version`, `created_at`, `source`, `source_file`, `packets_analyzed`,
+`alerts` totals/by rule, summary paths, `command.argv`, audit path + last ≤ 20 events, SHA-256
+`files` list) and prints the bundle path. Partial bundles are removed on failure.
 
 ### Interactive CLI Menu (`--menu` / `-m`)
 
@@ -190,6 +332,10 @@ What the page offers:
   `logger.sh --report-from FILE` and shows text or JSON; **Download** streams the file;
   **Delete** removes it (blocked while a capture is writing it; a capture cannot start on an
   output that already exists unless *Overwrite* is enabled, or that is already being written).
+- **Audit trail** — preview, start, stop, natural end, summary, delete and remove-session
+  actions are appended as JSONL to the audit log (`--audit-log PATH`, `TCDUMP_AUDIT_LOG`,
+  default under the state dir; disabled with `--no-audit` or `TCDUMP_AUDIT_DISABLED=1`). The
+  last events are available from `GET /api/audit?limit=N`.
 
 #### Web server options
 
@@ -202,7 +348,14 @@ What the page offers:
 | `--allowed-host HOST` | — | extra `Host` header to accept on loopback binds (repeatable; lowercase host name, the `:port` part of the request is ignored when matching). Needed behind port forwarders, e.g. GitHub Codespaces (`<codespace>-8080.app.github.dev`); invalid values abort startup |
 | `--logger PATH` | `src/logger.sh` | logger backend override (used by the tests) |
 | `--quiet` | off | do not log HTTP requests to stderr |
+| `--audit-log PATH` | `TCDUMP_AUDIT_LOG` or `<state>/audit.jsonl` | append audit events to PATH |
+| `--no-audit` | off | do not write audit events (also `TCDUMP_AUDIT_DISABLED=1`) |
 | `--version` | — | print the dashboard version and exit |
+
+The web dashboard state directory is the same as for the CLI: `$TCDUMP_STATE_DIR`, else
+`$XDG_STATE_HOME/tcpdump-toolkit`, else `~/.local/state/tcpdump-toolkit`. `TCDUMP_CAPTURE_DIR`
+sets the default capture directory when `--capture-dir` is not given (used by the installed
+`tcpdump-logger-web` wrapper, which points it at `$PWD/captures`).
 
 With a token, open `http://HOST:PORT/?token=TOKEN` once (the page stores it in
 `sessionStorage` and removes it from the URL) or enter it when the dashboard prompts.
@@ -227,6 +380,11 @@ request also needs `X-Auth-Token` (the page shell and static assets are public).
 | `POST /api/sessions/<id>/stop` | request a graceful stop (idempotent) |
 | `DELETE /api/sessions/<id>` | remove a finished session (`409` while running) |
 | `DELETE /api/captures/<name>` | delete a capture file (`409` while being written) |
+| `GET /api/audit?limit=N` | last `N` audit events (`1`–`500`, default `100`): `{enabled, path, events}` |
+
+`GET /api/audit` accepts the same `Host`/token guards as the other `/api/*` routes and returns
+events in chronological order (newest last); `enabled` is `false` and `path` is `null` when
+auditing is disabled.
 
 Request bodies are JSON (max. 64 KiB). Errors are `{"error": "..."}` with `400` validation,
 `401` missing/wrong token, `403` missing/wrong CSRF token or `Host`, `404` unknown
@@ -265,11 +423,23 @@ session/capture/route, `409` conflicts and `413` oversized bodies.
 | `--stats-interval SEC` | print live capture stats every SEC seconds (0 = off) |
 | `--summary` | print a capture summary report at the end |
 | `--summary-file PATH` | write summary report to PATH (implies `--summary`) |
-| `--summary-format FORMAT` | summary format: `text` | `json` (default: `text`) |
+| `--summary-format FORMAT` | summary format: `text` \| `json` (default: `text`) |
 | `--report-from FILE` | generate summary report from an existing .pcap (no capture) |
 | `-m, --menu` | launch interactive CLI menu (TUI) |
 | `--web [OPTS...]` | launch the local web dashboard (remaining options go to `web_dashboard.py`) |
 | `--dry-run` | build and print the tcpdump command without executing it |
+| `--output-format FORMAT` | `text` \| `json` (`--dry-run`, `--session start\|list\|status`) or `jsonl` \| `text` (`--analyze`) |
+| `--version` | print `<prog> <version>` (`TCDUMP_PROG_NAME` overrides `<prog>`) |
+| `--session ACTION` | `start` \| `stop` \| `status` \| `tail` \| `list` \| `prune` |
+| `--session-name NAME` | session name (default `default`) |
+| `--lines N` | lines printed by `--session tail` (default `20`) |
+| `--older-than DAYS` | age cutoff for `--session prune` (default `7`) |
+| `--analyze FILE` | rule-based alerts on a `.pcap` (JSONL on stdout by default) |
+| `--alerts-file PATH` | write `--analyze` alerts to PATH instead of stdout |
+| `--evidence-bundle FILE` | build an evidence bundle (`--evidence-dir DIR` required) |
+| `--evidence-dir DIR` | output directory for `--evidence-bundle` |
+| `--audit-log PATH` | append audit events to PATH (default under the state dir) |
+| `--no-audit` | do not write audit events for this run |
 | `-o, --output FILE` | output pcap (default `capture.pcap`) |
 | `-t, --rotate-time SEC` | rotate every SEC seconds (0 = off) |
 | `-s, --rotate-size MB` | rotate after MB megabytes (0 = off) |
@@ -289,10 +459,12 @@ sudo ./scripts/watchdog.sh        # 10 packets -> capture.pcap
 ## Tests
 
 ```bash
-bash tests/test_scripts.sh            # shebang, syntax, shellcheck (if installed), CLI smoke checks,
-                                      # menu library and web dashboard tests
+bash tests/test_scripts.sh            # everything below (+ shellcheck if installed); no real tcpdump/sudo needed
 bash tests/test_menu.sh               # TUI library: navigation, editing, argv builder, config parser
 python3 tests/test_web_dashboard.py   # web dashboard HTTP/API tests only
+python3 tests/test_analyzer.py        # detection rules + evidence bundles (synthetic pcaps, no tcpdump)
+make test                             # runs tests/test_scripts.sh
+make lint                             # shellcheck, py_compile and node --check
 ```
 
 `test_menu.sh` simulates keypresses and captures screen output to a temporary file, so it runs
@@ -301,10 +473,20 @@ in CI without a real terminal (`shellcheck` is optional locally; CI installs it)
 `tests/fake_logger.py` standing in for `logger.sh` (no `tcpdump`, root or network needed), so it
 covers validation, CSRF/Host/token guards (including `--allowed-host` forwarded domains),
 preview, live capture start/stats/stop/remove, natural exit, overwrite conflicts, summaries,
-download, delete and startup guards. `test_scripts.sh` runs it automatically when a working
-Python 3.8+ is found (`python3` or `python`); it also runs static checks for the browser demo
-(`demo/`), the Pages workflow and `.devcontainer/` (including shellcheck on the sandbox
-scripts), plus `node --check` on the demo scripts when Node is installed.
+download, delete, audit events (`GET /api/audit`, no token/CSRF leakage) and startup guards.
+`test_analyzer.py` builds synthetic classic-libpcap files in memory/temp files (Ethernet, VLAN,
+Linux SLL, raw IP, BSD NULL/LOOP, IPv4/IPv6, endianness, µs/ns) to exercise every rule and its
+negatives, CLI formats/exit codes, `--alerts-file`, and evidence bundle contents/manifest
+hashes through `logger.sh`.
+`test_scripts.sh` runs both automatically when a working Python 3.8+ is found (`python3` or
+`python`); it also checks install/uninstall in a temp prefix, the CLI contract (exit codes
+`0`/`2`/`3`/`4`/`5`, JSON dry-run plan validated against `docs/tool-schema.json`), audit-log
+events, and background sessions using fake `sudo`/`tcpdump` only — it never runs real `sudo
+tcpdump`. Environment variables `TCDUMP_STATE_DIR`, `TCDUMP_AUDIT_LOG` and
+`TCDUMP_AUDIT_DISABLED` are isolated inside the tests, so your real state directory is not
+touched. Static checks cover the browser demo (`demo/`), the Pages workflow and `.devcontainer/`
+(including shellcheck on the sandbox scripts), plus `node --check` on the demo scripts when Node
+is installed.
 
 ## Decrypting TLS in Wireshark
 

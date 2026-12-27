@@ -1,0 +1,38 @@
+# TCPDump_Project - optional systemd --user unit template
+#
+# Copy to ~/.config/systemd/user/tcpdump-capture@.service and edit the
+# capture options below, then:
+#
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now tcpdump-capture@dns.service
+#   journalctl --user -u tcpdump-capture@dns.service -f
+#   systemctl --user stop tcpdump-capture@dns.service
+#
+# The instance name (%i) is a label you choose (e.g. dns, ssh, watchdog).
+# This runs logger.sh in the foreground under systemd supervision; it does
+# not use `--session` (the built-in background manager). Pick one mechanism:
+#
+#   * no systemd:  tcpdump-logger --session start --session-name dns --preset dns -o dns.pcap
+#   * with systemd: this unit (edit ExecStart to your needs)
+#
+# Note: tcpdump needs root or CAP_NET_RAW. Run `tcpdump-logger --dry-run`
+# first and check `sudo -n true`, or grant the capability to tcpdump in
+# your preferred way (e.g. setcap cap_net_raw,cap_net_admin=eip $(command -v tcpdump)).
+
+[Unit]
+Description=TCPDump_Project capture (%i)
+Documentation=file:///%h/.local/lib/tcpdump-toolkit/docs/USAGE.md
+
+[Service]
+Type=simple
+# EDIT ME: capture options and output location for your instance.
+ExecStartPre=-/bin/mkdir -p %h/captures
+ExecStart=%h/.local/bin/tcpdump-logger --summary --stats-interval 30 -i any -o %h/captures/capture-%i.pcap
+# SIGINT lets logger.sh print its summary report before exiting.
+KillSignal=SIGINT
+TimeoutStopSec=15
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

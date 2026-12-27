@@ -620,7 +620,11 @@
     setSummaryButtons(fmt);
     const panel = $('summary-panel');
     panel.hidden = false;
-    try { panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_err) { /* ignore */ }
+    // During the guided tour the tour's own scroll manager reveals the panel
+    // below the sticky tour bar; a second smooth scroll here would fight it.
+    if (!(state.tour && state.tour.mode === 'tour')) {
+      try { panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_err) { /* ignore */ }
+    }
     return true;
   }
 

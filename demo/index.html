@@ -29,7 +29,7 @@
 <main>
   <section class="hero" aria-labelledby="hero-title">
     <div class="hero-copy">
-      <p class="eyebrow"><span class="badge badge-ok">v1.1.0</span> tcpdump toolkit · CLI · TUI · Web dashboard</p>
+      <p class="eyebrow"><span class="badge badge-ok">v1.2.0</span> tcpdump toolkit · CLI · TUI · Web dashboard</p>
       <h1 id="hero-title">See every packet.<br><span class="grad">Without installing a thing.</span></h1>
       <p class="lead">TCPDump_Project turns <code>tcpdump</code> into a friendly network logging toolkit: capture presets, live stats, summaries, rotation and TLS key logging — with a Bash CLI, a terminal UI and a local web dashboard.</p>
       <div class="hero-actions">
@@ -281,7 +281,7 @@
         </div>
 
         <footer class="footer">
-          <span>TCPDump Sandbox · simulated dashboard v1.1.0 · no data leaves this browser · <a href="#get-full-app">Run the real app ↓</a></span>
+          <span>TCPDump Sandbox · simulated dashboard v1.2.0 · no data leaves this browser · <a href="#get-full-app">Run the real app ↓</a></span>
         </footer>
       </div>
 
@@ -308,7 +308,9 @@
         </div>
         <div class="chip-row" id="cli-chips" aria-label="Quick commands">
           <button type="button" class="chip" data-cmd="./src/logger.sh --help">--help</button>
+          <button type="button" class="chip" data-cmd="./src/logger.sh --version">--version</button>
           <button type="button" class="chip" data-cmd="./src/logger.sh --dry-run --preset dns -i eth0 -o dns.pcap">--dry-run --preset dns</button>
+          <button type="button" class="chip" data-cmd="./src/logger.sh --dry-run --preset dns -i eth0 -o dns.pcap --output-format json">--dry-run json</button>
           <button type="button" class="chip" data-cmd="./src/logger.sh --dry-run --preset https --stats-interval 5 --summary -o web.pcap">--dry-run --preset https</button>
           <button type="button" class="chip" data-cmd="./src/logger.sh -D">--list-interfaces</button>
           <button type="button" class="chip" data-cmd="./src/logger.sh --report-from dns-sandbox.pcap">--report-from dns-sandbox.pcap</button>
@@ -374,11 +376,12 @@ cd TCPDump_Project</code></pre>
 
       <article class="step-card">
         <span class="step-num">2</span>
-        <h3>Install dependencies</h3>
-        <p>Install the capture engine and Python, then mark the scripts executable.</p>
+        <h3>Install dependencies and the toolkit</h3>
+        <p>Install the capture engine and Python, then install the per-user CLI wrappers with <code>scripts/install.sh</code> (or <code>make install</code>).</p>
         <div class="copy-block">
           <pre><code id="cmd-2">sudo apt update && sudo apt install -y tcpdump python3
-chmod +x src/logger.sh src/menu.sh scripts/*.sh tests/*.sh</code></pre>
+./scripts/install.sh        # wrappers in ~/.local/bin, no root needed
+export PATH="$HOME/.local/bin:$PATH"</code></pre>
           <button class="btn btn-tiny copy-btn" type="button" data-copy-target="cmd-2">Copy</button>
         </div>
       </article>
@@ -386,18 +389,21 @@ chmod +x src/logger.sh src/menu.sh scripts/*.sh tests/*.sh</code></pre>
       <article class="step-card">
         <span class="step-num">3</span>
         <h3>Run it on your machine</h3>
-        <p>Explore the CLI, launch the interactive TUI or open the web dashboard.</p>
+        <p>Explore the CLI (or the installed <code>tcpdump-logger</code> wrapper), launch the interactive TUI or open the web dashboard.</p>
         <div class="copy-block">
-          <pre><code id="cmd-3">./src/logger.sh --help
+          <pre><code id="cmd-3">./src/logger.sh --version
+./src/logger.sh --help
 ./src/logger.sh --menu      # interactive TUI
-./src/logger.sh --web       # dashboard → http://127.0.0.1:8080/</code></pre>
+./src/logger.sh --web       # dashboard → http://127.0.0.1:8080/
+./src/logger.sh --dry-run --preset dns --output-format json
+./src/logger.sh --analyze captures/dns-sandbox.pcap</code></pre>
           <button class="btn btn-tiny copy-btn" type="button" data-copy-target="cmd-3">Copy</button>
         </div>
       </article>
     </div>
 
     <div class="cta-actions">
-      <a class="btn btn-primary btn-lg" href="https://github.com/Mi117/TCPDump_Project/releases/tag/v1.1.0" target="_blank" rel="noopener">Download release v1.1.0 <span aria-hidden="true">↗</span></a>
+      <a class="btn btn-primary btn-lg" href="https://github.com/Mi117/TCPDump_Project/releases/tag/v1.2.0" target="_blank" rel="noopener">Download release v1.2.0 <span aria-hidden="true">↗</span></a>
       <a class="btn btn-ghost btn-lg" href="https://github.com/Mi117/TCPDump_Project" target="_blank" rel="noopener">View source on GitHub <span aria-hidden="true">↗</span></a>
       <a class="btn btn-ghost btn-lg" href="https://github.com/Mi117/TCPDump_Project/blob/master/docs/USAGE.md" target="_blank" rel="noopener">Read the docs <span aria-hidden="true">↗</span></a>
     </div>
@@ -407,10 +413,10 @@ chmod +x src/logger.sh src/menu.sh scripts/*.sh tests/*.sh</code></pre>
 </main>
 
 <footer class="site-footer">
-  <span>TCPDump_Project v1.1.0 · MIT © 2026 Michele Filandro (Mi117)</span>
+  <span>TCPDump_Project v1.2.0 · MIT © 2026 Michele Filandro (Mi117)</span>
   <nav aria-label="Footer">
     <a href="https://github.com/Mi117/TCPDump_Project" target="_blank" rel="noopener">GitHub</a>
-    <a href="https://github.com/Mi117/TCPDump_Project/releases/tag/v1.1.0" target="_blank" rel="noopener">Release</a>
+    <a href="https://github.com/Mi117/TCPDump_Project/releases/tag/v1.2.0" target="_blank" rel="noopener">Release</a>
     <a href="https://github.com/Mi117/TCPDump_Project/blob/master/README.md" target="_blank" rel="noopener">README</a>
     <a href="#try">Try again</a>
   </nav>

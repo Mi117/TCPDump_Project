@@ -57,11 +57,46 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-VERSION = "1.1.0"
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = Path(__file__).resolve().parent / "web"
 DEFAULT_LOGGER = Path(__file__).resolve().with_name("logger.sh")
-DEFAULT_CAPTURE_DIR = ROOT / "captures"
+
+
+def _read_version() -> str:
+    try:
+        value = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        if value:
+            return value
+    except OSError:
+        pass
+    return "1.2.0"
+
+
+def _default_state_root() -> Path:
+    state = os.environ.get("TCDUMP_STATE_DIR")
+    if state:
+        return Path(state)
+    xdg = os.environ.get("XDG_STATE_HOME")
+    if xdg:
+        return Path(xdg) / "tcpdump-toolkit"
+    return Path.home() / ".local" / "state" / "tcpdump-toolkit"
+
+
+def _default_audit_log() -> str | None:
+    env = os.environ.get("TCDUMP_AUDIT_LOG")
+    if env:
+        return env
+    if os.environ.get("TCDUMP_AUDIT_DISABLED") == "1":
+        return None
+    return str(_default_state_root() / "audit.jsonl")
+
+
+VERSION = _read_version()
+DEFAULT_CAPTURE_DIR = (
+    Path(os.environ["TCDUMP_CAPTURE_DIR"]).expanduser()
+    if os.environ.get("TCDUMP_CAPTURE_DIR")
+    else ROOT / "captures"
+)
 
 PRESETS = ("", "ssh", "http", "https", "http-https", "web", "dns")
 DEFAULTS = {
@@ -184,7 +219,7 @@ def _display_command(argv: list[str]) -> str:
 # Dashboard state / capture manager
 # ---------------------------------------------------------------------------
 class Dashboard:
-    def __init__(self, capture_dir: Path, logger_path: Path) -> None:
+    def __init__(self, capture_dir: Path, logger_path: Path, audit_log: str | None = None) -> None:
         self.capture_dir = capture_dir.resolve()
         self.capture_dir.mkdir(parents=True, exist_ok=True)
         self.logger_path = logger_path.resolve()
@@ -192,6 +227,50 @@ class Dashboard:
         self.lock = threading.RLock()
         self.sessions: dict[str, dict] = {}
         self._counter = 0
+        self.audit_lock = threading.Lock()
+        self.audit_log = Path(audit_log).expanduser() if audit_log else None
+
+    # -- audit log (JSONL, best effort) ------------------------------------
+    def audit(self, action: str, result: str = "ok", **fields: object) -> None:
+        if self.audit_log is None:
+            return
+        event: dict = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "tool": "web",
+            "version": VERSION,
+            "action": action,
+            "result": result,
+            "user": os.environ.get("USER") or os.environ.get("USERNAME") or "",
+        }
+        event.update(fields)
+        line = json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n"
+        try:
+            with self.audit_lock:
+                self.audit_log.parent.mkdir(parents=True, exist_ok=True)
+                fd = os.open(str(self.audit_log), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+                try:
+                    os.write(fd, line.encode("utf-8"))
+                finally:
+                    os.close(fd)
+        except OSError:
+            pass  # auditing must never break the dashboard
+
+    def audit_events(self, limit: int = 100) -> list[dict]:
+        if self.audit_log is None or not self.audit_log.is_file():
+            return []
+        try:
+            lines = self.audit_log.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return []
+        events: list[dict] = []
+        for line in lines[-limit:]:
+            try:
+                parsed = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(parsed, dict):
+                events.append(parsed)
+        return events
 
     # -- logger invocation -------------------------------------------------
     def _build_logger_cmd(self) -> list[str]:
@@ -383,6 +462,12 @@ class Dashboard:
         error = result.stderr.strip()
         if result.returncode != 0 and not output:
             output = error
+        self.audit(
+            "preview",
+            "ok" if result.returncode == 0 else "error",
+            output=meta["output"], interface=meta["interface"], preset=meta["preset"],
+            filter=meta["filter"], argv=args, exit_code=result.returncode,
+        )
         return {"ok": result.returncode == 0, "output": output, "stderr": error, "argv": args}
 
     def interfaces(self) -> list[str]:
@@ -403,8 +488,10 @@ class Dashboard:
         output = meta["output"]
         with self.lock:
             if self._output_in_use_locked(output):
+                self.audit("start", "error", output=output, error="already running")
                 raise ApiError(409, f"a running capture is already writing to {output}")
             if not meta["overwrite"] and self._output_conflicts(output):
+                self.audit("start", "error", output=output, error="output exists")
                 raise ApiError(
                     409,
                     f"{output} already exists in the capture directory; "
@@ -454,6 +541,11 @@ class Dashboard:
         }
         with self.lock:
             self.sessions[session_id] = session
+        self.audit(
+            "start", "ok", session=session_id, output=output, pid=proc.pid,
+            interface=meta["interface"], preset=meta["preset"], filter=meta["filter"],
+            argv=args,
+        )
 
         threading.Thread(target=self._reader, args=(session,), daemon=True, name=f"log-{session_id}").start()
         return self.session_snapshot(session_id) or {}
@@ -487,6 +579,11 @@ class Dashboard:
                     session["status"] = "exited"
                 else:
                     session["status"] = "failed"
+                status = session["status"]
+            self.audit(
+                "end", "ok" if rc == 0 else "error", session=session["id"],
+                output=session["output"], exit_code=rc, status=status,
+            )
 
     def stop(self, session_id: str) -> dict:
         with self.lock:
@@ -498,6 +595,7 @@ class Dashboard:
             proc: subprocess.Popen = session["proc"]
             if not session["stop_requested"]:
                 session["stop_requested"] = True
+                self.audit("stop", "ok", session=session_id, output=session["output"])
                 threading.Thread(
                     target=self._terminate, args=(session, proc), daemon=True, name=f"stop-{session_id}"
                 ).start()
@@ -549,6 +647,7 @@ class Dashboard:
             if session["status"] == "running":
                 raise ApiError(409, "stop the capture before removing the session")
             del self.sessions[session_id]
+        self.audit("remove_session", "ok", session=session_id)
         return {"ok": True, "id": session_id}
 
     # -- summaries / delete capture ---------------------------------------
@@ -560,7 +659,9 @@ class Dashboard:
         stdout = result.stdout.strip()
         stderr = result.stderr.strip()
         if result.returncode != 0:
+            self.audit("summary", "error", name=name, format=fmt, exit_code=result.returncode)
             raise ApiError(500, stderr or f"logger.sh failed with status {result.returncode}")
+        self.audit("summary", "ok", name=name, format=fmt)
         payload: dict = {"format": fmt, "name": name, "text": stdout}
         if fmt == "json":
             try:
@@ -578,6 +679,7 @@ class Dashboard:
                 path.unlink()
             except OSError as exc:
                 raise ApiError(500, f"could not delete {name}: {exc}") from exc
+        self.audit("delete", "ok", name=name)
         return {"ok": True, "name": name}
 
 
@@ -784,6 +886,20 @@ class Handler(BaseHTTPRequestHandler):
         if segments == ["api", "captures"]:
             self.send_json(200, {"captures": app.list_captures()})
             return
+        if segments == ["api", "audit"]:
+            raw_limit = (query.get("limit") or ["100"])[0].strip()
+            try:
+                limit = int(raw_limit)
+            except ValueError as exc:
+                raise ApiError(400, "limit must be an integer between 1 and 500") from exc
+            if not 1 <= limit <= 500:
+                raise ApiError(400, "limit must be an integer between 1 and 500")
+            self.send_json(200, {
+                "enabled": app.audit_log is not None,
+                "path": str(app.audit_log) if app.audit_log else None,
+                "events": app.audit_events(limit),
+            })
+            return
         if len(segments) == 4 and segments[:2] == ["api", "captures"] and segments[3] == "summary":
             fmt = (query.get("format") or ["text"])[0].strip().lower() or "text"
             self.send_json(200, app.summary(segments[2], fmt))
@@ -899,6 +1015,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                              "Codespaces domain; loopback names are always allowed")
     parser.add_argument("--logger", default=str(DEFAULT_LOGGER),
                         help="path to logger.sh (or a .py replacement, used by tests)")
+    parser.add_argument("--audit-log", default=None, metavar="PATH",
+                        help="append audit events as JSONL to PATH "
+                             "(default: $TCDUMP_AUDIT_LOG or $XDG_STATE_HOME/tcpdump-toolkit/audit.jsonl)")
+    parser.add_argument("--no-audit", action="store_true",
+                        help="disable the web dashboard audit log")
     parser.add_argument("--quiet", action="store_true", help="do not log HTTP requests")
     parser.add_argument("--version", action="version", version=f"TCPDump Dashboard {VERSION}")
     args = parser.parse_args(argv)
@@ -926,8 +1047,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     capture_dir = Path(args.capture_dir).expanduser().resolve()
     logger_path = Path(args.logger).expanduser().resolve()
+    if args.no_audit:
+        audit_log = None
+    elif args.audit_log:
+        audit_log = args.audit_log
+    else:
+        audit_log = _default_audit_log()
     try:
-        app = Dashboard(capture_dir, logger_path)
+        app = Dashboard(capture_dir, logger_path, audit_log=audit_log)
     except (OSError, FileNotFoundError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -956,6 +1083,7 @@ def main(argv: list[str] | None = None) -> int:
     print("TCPDump Dashboard")
     print(f"  URL:         {url}")
     print(f"  Capture dir: {app.capture_dir}")
+    print(f"  Audit log:   {app.audit_log if app.audit_log else 'disabled'}")
     print(f"  Capture engine: {app.logger_cmd[0]} ... (argv, no shell)")
     if args.token:
         print("  Auth:        required (X-Auth-Token header; open with /?token=TOKEN or enter it in the UI)")

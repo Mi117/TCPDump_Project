@@ -30,9 +30,11 @@
     { name: 'lo', label: '4.lo [Up, Loopback]' },
   ]);
 
+  const VERSION = '1.2.0';
+
   const HELP_TEXT = `Usage: logger.sh [OPTIONS]
 
-Capture network traffic with tcpdump.
+Capture network traffic with tcpdump. Version ${VERSION}.
 
 Options:
   -i, --interface IFACE      Interface to capture on (default: any)
@@ -47,6 +49,9 @@ Options:
   --web [OPTS...]            Launch the local web dashboard (remaining options go to
                              src/web_dashboard.py, e.g. --port 8080 --host 127.0.0.1)
   --dry-run                  Build and print the tcpdump command without executing it
+  --output-format FORMAT     Machine-readable output: text | json (--dry-run, --session
+                             start|list|status) or jsonl | text (--analyze)
+  --version                  Print the version (logger.sh ${VERSION}) and exit
   -o, --output FILE          Output pcap file (default: capture.pcap)
   -t, --rotate-time SEC      Rotate output every SEC seconds (default: 600, 0 = off)
   -s, --rotate-size MB       Rotate output after MB megabytes (default: 2, 0 = off)
@@ -54,6 +59,26 @@ Options:
   -k, --ssl-keys PATH        Export SSLKEYLOGFILE=PATH (TLS key capture)
   -D, --list-interfaces      List available interfaces and exit
   -h, --help                 Show this help
+
+Background sessions (state dir: ~/.local/state/tcpdump-toolkit):
+  --session ACTION           start | stop | status | tail | list | prune
+  --session-name NAME        Session name for start/stop/status/tail (default: default)
+  --lines N                  Lines shown by --session tail (default: 20)
+  --older-than DAYS          --session prune removes finished sessions older than DAYS (default: 7)
+
+Detection & evidence (needs Python 3.8+, standard library only):
+  --analyze FILE             Rule-based alerts on a .pcap: JSONL alerts on stdout
+                             (ssh-bruteforce, port-scan, dns-anomaly)
+  --alerts-file PATH         Write alerts to PATH instead of stdout
+  --evidence-bundle FILE     Build an evidence bundle (pcap + summary + alerts + manifest)
+  --evidence-dir DIR         Output directory for --evidence-bundle
+
+Audit log (JSONL; default: $XDG_STATE_HOME/tcpdump-toolkit/audit.jsonl):
+  --audit-log PATH           Append audit events to PATH
+  --no-audit                 Do not write audit events for this run
+
+Exit codes:
+  0 success | 2 usage/validation error | 3 missing dependency | 4 not found | 5 runtime/capture failure
 
 Presets:
   ssh        SSH traffic          (port 22)
@@ -75,6 +100,11 @@ Examples:
   logger.sh -i eth0 -f "port 443" --stats-interval 2 --summary-file report.txt -o https.pcap
   logger.sh --report-from capture.pcap --summary-file summary.txt
   logger.sh --dry-run --preset dns -i eth0
+  logger.sh --dry-run --preset dns -i eth0 --output-format json
+  logger.sh --session start --session-name dns --preset dns -o dns.pcap
+  logger.sh --session list --output-format json
+  logger.sh --analyze capture.pcap
+  logger.sh --evidence-bundle capture.pcap --evidence-dir evidence
   logger.sh --menu
   logger.sh --web --port 8080`;
 
@@ -431,6 +461,40 @@ Notes
     return lines.join('\n');
   }
 
+  /** Mirrors `logger.sh --dry-run --output-format json` (docs/tool-schema.json). */
+  function buildDryRunPlan(config) {
+    const c = config || {};
+    const argv = buildTcpdumpArgv(c);
+    const presetExpr = (c.preset && PRESET_FILTERS[c.preset]) || '';
+    const custom = (c.filter || '').trim();
+    const filter = presetExpr ? (custom ? `(${presetExpr}) and (${custom})` : presetExpr) : custom;
+    const plan = {
+      tool: 'logger.sh',
+      version: VERSION,
+      dry_run: true,
+      argv,
+      display: argv.join(' '),
+      interface: c.interface || 'any',
+      output: c.output || 'capture.pcap',
+      preset: c.preset || '',
+      preset_expression: presetExpr,
+      filter,
+      user_filter: c.filter || '',
+      count: Number(c.count) || 0,
+      rotate_time: Number(c.rotateTime) || 0,
+      rotate_size: Number(c.rotateSize) || 0,
+      stats_interval: Number(c.statsInterval) || 0,
+      summary: Boolean(c.summary),
+      summary_format: c.summaryFormat || 'text',
+      ssl_keys: c.sslKeys || '',
+      requires_sudo: true,
+      tcpdump_available: true,
+      will_execute: false,
+    };
+    if (c.sessionAction === 'start') plan.session = c.sessionName || 'default';
+    return plan;
+  }
+
   /** Mirrors the web dashboard's session "command" display line. */
   function buildSessionCommand(config) {
     const c = config || {};
@@ -451,6 +515,7 @@ Notes
   }
 
   window.TCDUMP_DEMO_DATA = {
+    VERSION,
     PRESET_FILTERS,
     PRESET_LABELS,
     INTERFACES,
@@ -474,6 +539,7 @@ Notes
     effectiveFilter,
     buildTcpdumpArgv,
     buildDryRun,
+    buildDryRunPlan,
     buildSessionCommand,
   };
 })();

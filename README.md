@@ -80,6 +80,28 @@ Build a Logging Tool"* coursework:
 - **Unified logging CLI** — `src/logger.sh` wraps tcpdump: interface, filter/preset
   (SSH, HTTP/HTTPS, DNS), output, packet count, time/size rotation and TLS key logging
   in one command.
+- **Installer** — `./scripts/install.sh` installs the toolkit into `~/.local` (or
+  `--prefix DIR`, no root needed), adds `tcpdump-logger` and `tcpdump-logger-web`
+  launchers, and `./scripts/uninstall.sh [--purge]` removes them without touching your
+  captures. `make install` / `make uninstall` wrap the same scripts.
+- **Agent-ready CLI contract** — `--version`, `--dry-run --output-format json` (machine-
+  readable plan with `argv`, `filter`, `preset_expression`, `will_execute:false`, ...),
+  stable exit codes (`0` ok, `2` usage, `3` missing dependency, `4` not found, `5` runtime),
+  [`docs/tool-schema.json`](docs/tool-schema.json) and [`docs/CLI_CONTRACT.md`](docs/CLI_CONTRACT.md).
+- **Audit log** — every CLI, session and web dashboard action is appended as one JSON
+  line to `${TCDUMP_STATE_DIR:-~/.local/state/tcpdump-toolkit}/audit.jsonl` (mode `0600`,
+  override with `--audit-log PATH`, disable with `--no-audit` / `TCDUMP_AUDIT_DISABLED=1`).
+  Tokens and key contents are never logged. The dashboard exposes the tail at
+  `GET /api/audit?limit=N`.
+- **Background sessions** — `--session start|stop|status|tail|list|prune` manage detached
+  captures with PID/exit-code metadata under the state directory, graceful `SIGINT` stop
+  (summary flushed), JSON output and retention pruning; optional systemd user unit
+  template in `config/tcpdump-capture@.service.example`.
+- **Detection & evidence** — `src/analyzer.py` (stdlib classic-libpcap parser) powers
+  `--analyze FILE` with three rules (`ssh-bruteforce`, `port-scan`, `dns-anomaly`:
+  high volume, long qnames, many subdomains) and JSONL/text alerts;
+  `--evidence-bundle FILE --evidence-dir DIR` packages the pcap, text/JSON summary,
+  alerts and a SHA-256 `manifest.json` (with an audit-log tail).
 - **Live stats & summary report** — `--stats-interval` prints live capture statistics;
   `--summary` / `--summary-file` produce a text or JSON summary report at the end.
 - **Interactive CLI menu (TUI)** — `./src/logger.sh --menu` (or `./src/menu.sh`) launches a
@@ -99,10 +121,12 @@ Build a Logging Tool"* coursework:
 - **Try it in one click** — a static browser sandbox (`demo/`, deployed to GitHub Pages)
   and a real Linux sandbox in GitHub Codespaces (`.devcontainer/`), with the browser
   sandbox's guided tour, simulated dashboard/CLI/TUI and download-ready `.pcap` files.
-- **Tested** — `tests/test_scripts.sh` runs shebang/syntax checks, CLI smoke tests, the
-  simulated-key TUI suite (`tests/test_menu.sh`), the web dashboard integration tests
-  (`tests/test_web_dashboard.py`) and static checks for the demo sandbox, Pages workflow and
-  devcontainer; CI also runs `shellcheck`.
+- **Tested** — `tests/test_scripts.sh` runs shebang/syntax checks, CLI smoke and contract
+  checks, installer/uninstaller checks in a temp prefix, audit-log and background-session
+  checks with fake `sudo`/`tcpdump`, the simulated-key TUI suite (`tests/test_menu.sh`), the
+  web dashboard integration tests (`tests/test_web_dashboard.py`), the analyzer and evidence
+  bundle tests (`tests/test_analyzer.py`), and static checks for the demo sandbox, Pages
+  workflow and devcontainer; CI also runs `shellcheck`.
 - **Extensible** — `logger.sh` is the single capture backend for the CLI, TUI and web dashboard.
 
 ## Repository structure
@@ -110,6 +134,8 @@ Build a Logging Tool"* coursework:
 ```text
 TCPDump_Project/
 ├── README.md
+├── VERSION                       # single source of truth (1.2.0), read by logger.sh + web
+├── Makefile                      # install / dry-run-install / uninstall / test / lint / version / demo
 ├── CHANGELOG.md                  # release history (Keep a Changelog)
 ├── LICENSE                       # MIT
 ├── CONTRIBUTING.md
@@ -135,6 +161,7 @@ TCPDump_Project/
 │   └── favicon.svg
 ├── src/
 │   ├── logger.sh                 # unified logging CLI (main tool)
+│   ├── analyzer.py               # pcap detection rules + evidence bundle builder (stdlib)
 │   ├── menu.sh                   # interactive CLI menu (TUI front-end)
 │   ├── web_dashboard.py          # local web dashboard server (stdlib only)
 │   └── web/                      # dashboard front-end (no CDN, no inline JS)
@@ -143,17 +170,23 @@ TCPDump_Project/
 │       ├── app.js
 │       └── favicon.svg
 ├── scripts/
+│   ├── install.sh                # per-user installer (wrappers in PREFIX/bin)
+│   ├── uninstall.sh              # removes install (+ optional --purge of state)
 │   ├── checkspy.sh               # SSH capture (port 22)
 │   ├── key_extraction.sh         # SSL keys + capture to a host
 │   └── watchdog.sh               # short packet-count capture
 ├── config/
-│   └── logger.conf.example       # example configuration
+│   ├── logger.conf.example       # example configuration
+│   └── tcpdump-capture@.service.example  # optional systemd --user unit template
 ├── tests/
-│   ├── test_scripts.sh           # syntax + smoke checks + runs menu/web suites
+│   ├── test_scripts.sh           # syntax + smoke + contract/installer/session checks + menus/web/analyzer
 │   ├── test_menu.sh              # TUI checks (simulated keys, no TTY needed)
 │   ├── test_web_dashboard.py     # dashboard HTTP/API integration tests
+│   ├── test_analyzer.py          # detector + evidence bundle tests with synthetic pcaps
 │   └── fake_logger.py            # deterministic logger.sh stand-in for web tests
 ├── docs/
+│   ├── CLI_CONTRACT.md           # agent contract: exit codes, JSON, audit, sessions, alerts
+│   ├── tool-schema.json          # JSON Schema for the dry-run plan (+ alert/audit/session defs)
 │   ├── ARCHITECTURE.md
 │   ├── USAGE.md
 │   ├── SANDBOX.md                # browser demo + Codespaces sandbox notes
@@ -169,16 +202,24 @@ git clone https://github.com/Mi117/TCPDump_Project.git
 cd TCPDump_Project
 
 sudo apt update && sudo apt install -y tcpdump   # capture engine
-chmod +x src/logger.sh src/menu.sh scripts/*.sh tests/*.sh
+chmod +x src/logger.sh src/menu.sh src/analyzer.py scripts/*.sh tests/*.sh
 
 ./src/logger.sh --help
 ./src/logger.sh --menu        # interactive TUI
 ./src/logger.sh --web         # web dashboard -> http://127.0.0.1:8080/
+
+# Optional: install for your user (no root, ~/.local by default)
+./scripts/install.sh          # or: make install          (PREFIX=/custom/dir to override)
+export PATH="$HOME/.local/bin:$PATH"
+tcpdump-logger --version      # tcpdump-logger 1.2.0
+tcpdump-logger-web            # dashboard; captures default to $PWD/captures
+./scripts/uninstall.sh        # remove the install (captures are kept; --purge also state)
 ```
 
 > The web dashboard only needs **Python 3.8+** (standard library). Captures still run
 > through `src/logger.sh` → `sudo tcpdump`, so set up passwordless sudo for `tcpdump`
-> or start the dashboard with `sudo`.
+> or start the dashboard with `sudo`. The browser sandbox's CLI tab also mirrors v1.2.0
+> (`--version`, JSON dry-run plans, session and analyzer sandbox notes).
 
 ### Unified logging tool
 
@@ -226,6 +267,27 @@ TCDUMP_WEB_TOKEN=change-me ./src/logger.sh --web --host 0.0.0.0
 # Preview the command without capturing / report from an existing pcap
 ./src/logger.sh --dry-run --preset dns -i eth0 -o dns.pcap
 ./src/logger.sh --report-from capture.pcap --summary-format json --summary-file summary.json
+
+# Agent-ready dry-run plan (JSON) and version
+./src/logger.sh --version
+./src/logger.sh --dry-run --preset dns -i eth0 --output-format json
+
+# Background sessions (detached capture; state under ~/.local/state/tcpdump-toolkit)
+./src/logger.sh --session start --session-name dns --preset dns -o dns.pcap
+./src/logger.sh --session status --session-name dns --output-format json
+./src/logger.sh --session tail --session-name dns --lines 20
+./src/logger.sh --session stop --session-name dns
+./src/logger.sh --session list
+./src/logger.sh --session prune --older-than 7
+
+# Detection & evidence (Python 3.8+, stdlib only)
+./src/logger.sh --analyze capture.pcap                       # JSONL alerts on stdout
+./src/logger.sh --analyze capture.pcap --output-format text  # human-readable
+./src/logger.sh --evidence-bundle capture.pcap --evidence-dir evidence/
+
+# Audit log: default JSONL under the state dir; override or disable per run
+./src/logger.sh --dry-run --audit-log /tmp/audit.jsonl
+./src/logger.sh --no-audit -o capture.pcap
 ```
 
 | Flag | Meaning |
@@ -236,11 +298,23 @@ TCDUMP_WEB_TOKEN=change-me ./src/logger.sh --web --host 0.0.0.0
 | `--stats-interval SEC` | live capture stats every SEC seconds (0 = off) |
 | `--summary` | print capture summary report at the end |
 | `--summary-file PATH` | write summary report to PATH |
-| `--summary-format FORMAT` | `text` | `json` (default: `text`) |
+| `--summary-format FORMAT` | `text` \| `json` (default: `text`) |
 | `--report-from FILE` | summary report from an existing `.pcap` (no capture) |
 | `-m, --menu` | launch the interactive CLI menu (TUI) |
 | `--web [OPTS...]` | launch the local web dashboard (remaining options go to `web_dashboard.py`) |
 | `--dry-run` | print the tcpdump command without executing it |
+| `--output-format FORMAT` | `text` \| `json` (`--dry-run`, `--session start\|list\|status`) or `jsonl` \| `text` (`--analyze`) |
+| `--version` | print `<prog> <version>` and exit |
+| `--session ACTION` | `start` \| `stop` \| `status` \| `tail` \| `list` \| `prune` |
+| `--session-name NAME` | session name (default `default`; `[A-Za-z0-9][A-Za-z0-9_.-]{0,31}`) |
+| `--lines N` | lines printed by `--session tail` (default `20`) |
+| `--older-than DAYS` | age cutoff for `--session prune` (default `7`) |
+| `--analyze FILE` | rule-based alerts on a `.pcap` (JSONL on stdout by default) |
+| `--alerts-file PATH` | write `--analyze` alerts to PATH instead of stdout |
+| `--evidence-bundle FILE` | build an evidence bundle (`--evidence-dir DIR` required) |
+| `--evidence-dir DIR` | output directory for `--evidence-bundle` |
+| `--audit-log PATH` | append audit events to PATH (default under the state dir) |
+| `--no-audit` | do not write audit events for this run |
 | `-o, --output FILE` | output pcap (default `capture.pcap`) |
 | `-t, --rotate-time SEC` | rotate every `SEC` seconds (`0` = off) |
 | `-s, --rotate-size MB` | rotate after `MB` megabytes (`0` = off) |
@@ -249,10 +323,15 @@ TCDUMP_WEB_TOKEN=change-me ./src/logger.sh --web --host 0.0.0.0
 | `-D, --list-interfaces` | list interfaces and exit |
 | `-h, --help` | show help |
 
+Exit codes: `0` success, `2` usage/validation error, `3` missing dependency, `4` not found,
+`5` runtime/capture failure. Full details (JSON fields, audit events, session layout, alert
+rules, evidence manifest) are in [`docs/CLI_CONTRACT.md`](docs/CLI_CONTRACT.md).
+
 ### Web dashboard
 
 ```bash
-./src/logger.sh --web [--host 127.0.0.1] [--port 8080] [--capture-dir captures] [--token TOKEN] [--allowed-host HOST ...]
+./src/logger.sh --web [--host 127.0.0.1] [--port 8080] [--capture-dir captures] [--token TOKEN] \
+  [--allowed-host HOST ...] [--audit-log PATH | --no-audit]
 # or directly:
 python3 src/web_dashboard.py --help
 ```
@@ -269,6 +348,9 @@ standard library) with a single-page front-end (`src/web/index.html`, `app.css`,
 - **Captured files**: list `.pcap` files in the capture directory, show size/modified time,
   **Summary** (text / JSON via `logger.sh --report-from`), **Download** and **Delete**
   (blocked while a capture is writing the file).
+- **Audit trail**: preview/start/stop/end/summary/delete/remove actions are appended as JSONL
+  to the audit log (`--audit-log` / `TCDUMP_AUDIT_LOG`, disabled with `--no-audit` or
+  `TCDUMP_AUDIT_DISABLED=1`); the tail is readable with `GET /api/audit?limit=N`.
 
 Security defaults:
 
@@ -298,9 +380,12 @@ sudo ./scripts/watchdog.sh        # 10 packets to a host   -> capture.pcap
 ### Running the checks
 
 ```bash
-bash tests/test_scripts.sh              # syntax, smoke checks, menu library, web suite (+ shellcheck if installed)
+bash tests/test_scripts.sh              # everything below (+ shellcheck if installed); no real tcpdump/sudo needed
 bash tests/test_menu.sh                 # TUI library only (also run by test_scripts.sh)
 python3 tests/test_web_dashboard.py     # web dashboard HTTP/API tests only (uses tests/fake_logger.py)
+python3 tests/test_analyzer.py          # detection rules + evidence bundles (synthetic pcaps)
+make test                               # runs tests/test_scripts.sh
+make lint                               # shellcheck, py_compile and node --check
 ```
 
 ---
@@ -449,6 +534,8 @@ Client Hello / Server Hello, cipher suites, handshake messages with the SNI visi
 
 ## Documentation
 
+- [`docs/CLI_CONTRACT.md`](docs/CLI_CONTRACT.md) — agent contract: exit codes, dry-run JSON, audit events, sessions, alerts, evidence bundles
+- [`docs/tool-schema.json`](docs/tool-schema.json) — JSON Schema for the dry-run plan (plus alert, audit-event and session definitions)
 - [`docs/USAGE.md`](docs/USAGE.md) — detailed usage guide and Wireshark setup
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — repository design and extension points
 - [`docs/SANDBOX.md`](docs/SANDBOX.md) — browser sandbox and Codespaces sandbox: how they work and their limits
@@ -459,31 +546,37 @@ Client Hello / Server Hello, cipher suites, handshake messages with the SNI visi
 
 ## Roadmap
 
-Current release: [`v1.1.0`](https://github.com/Mi117/TCPDump_Project/releases/tag/v1.1.0) — see [`CHANGELOG.md`](CHANGELOG.md).
+Current release: [`v1.2.0`](https://github.com/Mi117/TCPDump_Project/releases/tag/v1.2.0) — see [`CHANGELOG.md`](CHANGELOG.md).
 
 - [x] Filter presets (SSH, HTTP/HTTPS, DNS)
 - [x] Live capture statistics / summary reports
 - [x] Interactive CLI (TUI) — `src/menu.sh` / `--menu`
 - [x] Local web dashboard to manage captures — `src/web_dashboard.py` / `--web`
 - [x] One-click sandboxes: [browser demo](https://mi117.github.io/TCPDump_Project/) (`demo/`, GitHub Pages) and real Codespaces sandbox (`.devcontainer/`)
-- [ ] Installer / packaging script
+- [x] Installer / packaging script — `scripts/install.sh`, `scripts/uninstall.sh`, `Makefile`
+- [x] Agent-ready CLI: JSON dry-run plans, stable exit codes, JSON Schema + contract
+- [x] Local audit log of capture/report/session/web actions
+- [x] Background sessions: start/stop/status/tail/list/prune + systemd user unit template
+- [x] Rule-based detection (`ssh-bruteforce`, `port-scan`, `dns-anomaly`) + JSONL alerts + evidence bundles
 
 ### Future — Modern cybersecurity roadmap
 
 **Agent-ready & safety**
-- [ ] `--dry-run` e output JSON/JSONL strutturato
-- [ ] Codici di uscita stabili e schema machine-readable (`docs/tool-schema.json`)
+- [x] `--dry-run` e output JSON/JSONL strutturato
+- [x] Codici di uscita stabili e schema machine-readable (`docs/tool-schema.json`)
 - [ ] Safe-by-default (allowlist preset, modalità raw filter esplicita)
-- [ ] Audit log locale delle azioni di cattura
+- [x] Audit log locale delle azioni di cattura
 
 **Background monitoring**
-- [ ] Sessioni di cattura: start/stop/status/tail
-- [ ] Policy di retention/rotazione e servizio systemd utente
+- [x] Sessioni di cattura: start/stop/status/tail/list/prune
+- [x] Policy di retention/rotazione (`--session prune`) e servizio systemd utente (template)
+- [ ] Logrotate / scheduled capture policies
 
 **Detection & response**
-- [ ] Rilevamenti basati su regole (SSH brute force, port scan, anomalie DNS, beaconing)
-- [ ] Alert JSONL con evidenze e azioni consigliate
-- [ ] Export "evidence bundle" (pcap + report + alert)
+- [x] Rilevamenti basati su regole (SSH brute force, port scan, anomalie DNS)
+- [x] Alert JSONL con evidenze
+- [x] Export "evidence bundle" (pcap + report + alert + manifest)
+- [ ] Beaconing detection, recommended actions, pcapng input
 
 **Ecosystem integration**
 - [ ] Export SIEM/CSV/JSON
