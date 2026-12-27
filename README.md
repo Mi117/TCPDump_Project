@@ -134,7 +134,7 @@ Build a Logging Tool"* coursework:
 ```text
 TCPDump_Project/
 ├── README.md
-├── VERSION                       # single source of truth (1.2.0), read by logger.sh + web
+├── VERSION                       # single source of truth (1.2.1), read by logger.sh + web
 ├── Makefile                      # install / dry-run-install / uninstall / test / lint / version / demo
 ├── CHANGELOG.md                  # release history (Keep a Changelog)
 ├── LICENSE                       # MIT
@@ -211,14 +211,14 @@ chmod +x src/logger.sh src/menu.sh src/analyzer.py scripts/*.sh tests/*.sh
 # Optional: install for your user (no root, ~/.local by default)
 ./scripts/install.sh          # or: make install          (PREFIX=/custom/dir to override)
 export PATH="$HOME/.local/bin:$PATH"
-tcpdump-logger --version      # tcpdump-logger 1.2.0
+tcpdump-logger --version      # tcpdump-logger 1.2.1
 tcpdump-logger-web            # dashboard; captures default to $PWD/captures
 ./scripts/uninstall.sh        # remove the install (captures are kept; --purge also state)
 ```
 
 > The web dashboard only needs **Python 3.8+** (standard library). Captures still run
 > through `src/logger.sh` → `sudo tcpdump`, so set up passwordless sudo for `tcpdump`
-> or start the dashboard with `sudo`. The browser sandbox's CLI tab also mirrors v1.2.0
+> or start the dashboard with `sudo`. The browser sandbox's CLI tab also mirrors v1.2.1
 > (`--version`, JSON dry-run plans, session and analyzer sandbox notes).
 
 ### Unified logging tool
@@ -546,7 +546,7 @@ Client Hello / Server Hello, cipher suites, handshake messages with the SNI visi
 
 ## Roadmap
 
-Current release: [`v1.2.0`](https://github.com/Mi117/TCPDump_Project/releases/tag/v1.2.0) — see [`CHANGELOG.md`](CHANGELOG.md).
+Current release: [`v1.2.1`](https://github.com/Mi117/TCPDump_Project/releases/tag/v1.2.1) — see [`CHANGELOG.md`](CHANGELOG.md).
 
 - [x] Filter presets (SSH, HTTP/HTTPS, DNS)
 - [x] Live capture statistics / summary reports

@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-27
+
+Security and correctness patch from a full codebase audit. No new features; the
+CLI contract is unchanged except that unsafe filter tokens are now rejected.
+
+### Security
+
+- **`tcpdump` option injection via `-f/--filter`**: filter words starting with `-`
+  are rejected with exit `2` (HTTP `400` in the web dashboard; the TUI inherits the
+  CLI check) before any capture or session starts, so a filter can no longer smuggle
+  `-Z`, `-r`, `-w`, `-z` and similar options into `sudo tcpdump`. Filter word
+  splitting also disables pathname expansion, so `*` stays a literal BPF token.
+- **`uninstall.sh --purge` path guard**: the state directory derived from
+  `TCDUMP_STATE_DIR` is canonicalized and refused (exit `2`, before anything is
+  removed or printed) when it resolves to `/`, a top-level directory, `$HOME`,
+  `$HOME/.local[/state]`, `$XDG_STATE_HOME`, the temp root, or `$PWD`.
+- **Installer wrapper quoting**: generated `tcpdump-logger` / `tcpdump-logger-web`
+  wrappers now single-quote the installed logger path, so shell metacharacters in
+  `PREFIX` (`$(...)`, backticks, quotes) are never evaluated when a wrapper runs.
+
+### Fixed
+
+- **JSON escaping**: `json_escape` in `src/logger.sh` now escapes every C0 control
+  character and DEL as `\u00XX` (plus the existing short escapes), so the audit log,
+  `--dry-run --output-format json`, `--summary-format json` and session JSON are
+  always valid JSON even for inputs containing ESC, VT, etc.
+- **Private state directories**: the state root, `sessions/` and per-session
+  directories are created with mode `0700` (and existing session dirs are tightened);
+  newly created web audit parent directories are also chmod'd `0700`. `audit.jsonl`
+  remains `0600`.
+- **Session JSON hardening**: `--session status|list --output-format json` validates
+  `argv.json` as a JSON array of strings (tampered or corrupt files fall back to
+  `[]`) and emits `null` for non-numeric `pid`, timestamps and exit codes instead of
+  splicing raw file contents.
+- **`make demo`**: now runs `$(PYTHON) -m http.server 8000 --directory demo`, matching
+  `docs/SANDBOX.md`, instead of calling the non-existent `node demo/serve.mjs`.
+
+### Changed
+
+- Browser demo rejects `-`-prefixed filter tokens with the same message as the CLI,
+  keeping the sandbox honest; version strings synced to `1.2.1`.
+- Docs updated: `docs/CLI_CONTRACT.md` (filter rules, exit-code trigger, directory
+  modes, session JSON fallbacks, version), `docs/USAGE.md` (`--purge` guard, version),
+  `docs/tool-schema.json` and `docs/ARCHITECTURE.md` (version).
+
 ## [1.2.0] - 2026-12-27
 
 Executes the rest of the roadmap: per-user installer, agent-ready CLI contract, local audit
@@ -252,7 +297,8 @@ interactive terminal UI and the local web dashboard.
   read, so text and JSON reports are always produced. This fixes the smoke checks
   failing on Linux CI runners where `tcpdump` is installed.
 
-[Unreleased]: https://github.com/Mi117/TCPDump_Project/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Mi117/TCPDump_Project/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/Mi117/TCPDump_Project/releases/tag/v1.2.1
 [1.2.0]: https://github.com/Mi117/TCPDump_Project/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Mi117/TCPDump_Project/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Mi117/TCPDump_Project/releases/tag/v1.0.0

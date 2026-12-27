@@ -17,7 +17,7 @@ help:
 	@echo "  make test               Run the full test suite (shell, web, analyzer)"
 	@echo "  make lint               shellcheck + python compile + node --check"
 	@echo "  make version            Print the project version"
-	@echo "  make demo               Open the browser sandbox locally (needs node)"
+	@echo "  make demo               Serve the browser sandbox at http://localhost:8000/ (needs python3)"
 	@echo ""
 	@echo "Options: make install PREFIX=/custom/prefix"
 
@@ -55,4 +55,4 @@ lint:
 	@echo "[lint] ok"
 
 demo:
-	node demo/serve.mjs
+	$(PYTHON) -m http.server 8000 --directory demo

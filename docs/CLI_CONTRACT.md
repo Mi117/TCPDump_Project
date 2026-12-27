@@ -1,4 +1,4 @@
-# CLI Contract (v1.2.0)
+# CLI Contract (v1.2.1)
 
 This document is the stable, machine-readable contract for agents, scripts and
 automation that drive TCPDump_Project. It covers the CLI entry points, exit
@@ -34,7 +34,7 @@ a bug; please report it.
 | Code | Meaning | Typical triggers |
 | --- | --- | --- |
 | `0` | Success | help/version, dry-run, report written, capture/analyze/bundle finished, session command succeeded |
-| `2` | Usage / validation error | unknown option, missing option argument, non-integer count/rotation/lines, unknown preset, bad `--summary-format`/`--output-format`, bad `--session` action or name, conflicting options |
+| `2` | Usage / validation error | unknown option, missing option argument, non-integer count/rotation/lines, unknown preset, bad `--summary-format`/`--output-format`, bad `--session` action or name, conflicting options, filter token starting with `-` |
 | `3` | Missing dependency | `tcpdump` not on PATH for a real capture or `-D`; Python 3.8+ not found for `--web`, `--analyze`, `--evidence-bundle`; `bash` missing for `--menu` |
 | `4` | Not found | `--report-from`/`--analyze`/`--evidence-bundle` file does not exist; `--session status|stop|tail` for an unknown session or missing log |
 | `5` | Runtime / capture failure | `tcpdump` (or `sudo tcpdump`) exited non-zero, session already running, analyzer could not parse the pcap / write output, evidence bundle could not be built |
@@ -43,6 +43,11 @@ Notes:
 
 - `--dry-run` does **not** require `tcpdump` to be installed; the plan simply
   reports `"tcpdump_available": false`.
+- A `-f/--filter` expression is word-split **without** pathname expansion, so a
+  literal `*` stays in `argv`. Any filter token starting with `-` is rejected
+  with exit `2` (before a session is started) because `tcpdump` would parse it
+  as an option under `sudo`. The web dashboard rejects the same filter tokens
+  with HTTP 400.
 - `--web` exits with the dashboard's own status (0 on clean shutdown, 1 on
   startup errors such as a missing logger or bad bind).
 - `src/analyzer.py` uses the same codes for its `analyze`/`bundle` commands.
@@ -86,7 +91,7 @@ fi
 directory is created (even with `--session start`).
 
 ```json
-{"tool":"logger.sh","version":"1.2.0","dry_run":true,"argv":["sudo","tcpdump","-i","eth0","-w","dns.pcap","-G","600","-C","2","(port","53)","and","(host","8.8.8.8)"],"display":"sudo tcpdump -i eth0 -w dns.pcap -G 600 -C 2 (port 53) and (host 8.8.8.8)","interface":"eth0","output":"dns.pcap","preset":"dns","preset_expression":"port 53","filter":"(port 53) and (host 8.8.8.8)","user_filter":"host 8.8.8.8","count":0,"rotate_time":600,"rotate_size":2,"stats_interval":0,"summary":false,"summary_format":"text","ssl_keys":"","requires_sudo":true,"tcpdump_available":false,"will_execute":false}
+{"tool":"logger.sh","version":"1.2.1","dry_run":true,"argv":["sudo","tcpdump","-i","eth0","-w","dns.pcap","-G","600","-C","2","(port","53)","and","(host","8.8.8.8)"],"display":"sudo tcpdump -i eth0 -w dns.pcap -G 600 -C 2 (port 53) and (host 8.8.8.8)","interface":"eth0","output":"dns.pcap","preset":"dns","preset_expression":"port 53","filter":"(port 53) and (host 8.8.8.8)","user_filter":"host 8.8.8.8","count":0,"rotate_time":600,"rotate_size":2,"stats_interval":0,"summary":false,"summary_format":"text","ssl_keys":"","requires_sudo":true,"tcpdump_available":false,"will_execute":false}
 ```
 
 | Field | Type | Notes |
@@ -194,6 +199,11 @@ $STATE_ROOT/
     argv.json       JSON array of logger.sh arguments used by the child
     session.log     combined stdout+stderr of the child (stats, summary, errors)
 ```
+
+State, `sessions/` and session directories are created with mode `0700`;
+`audit.jsonl` is created with mode `0600`. Tampered or corrupt `argv.json` or
+numeric metadata never breaks `--output-format json`: invalid `argv` becomes
+`[]` and non-numeric `pid`/timestamps/exit codes become `null`.
 
 | Action | Behaviour |
 | --- | --- |

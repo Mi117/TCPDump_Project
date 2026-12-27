@@ -11,7 +11,7 @@ evidence bundles on top of captured pcaps.
 ```text
 TCPDump_Project/
 ├── README.md                  # project overview + walkthrough
-├── VERSION                    # single version source (1.2.0) read by logger.sh + web_dashboard.py
+├── VERSION                    # single version source (1.2.1) read by logger.sh + web_dashboard.py
 ├── Makefile                   # install / dry-run-install / uninstall / test / lint / version / demo
 ├── CHANGELOG.md               # release history (Keep a Changelog)
 ├── LICENSE                    # MIT

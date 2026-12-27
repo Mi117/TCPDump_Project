@@ -44,11 +44,12 @@ make install                         # same as ./scripts/install.sh --prefix "$(
 - Installed tree: `PREFIX/lib/tcpdump-toolkit/` with `src/`, `VERSION`, `config/`, `docs/`,
   `README.md`, `CHANGELOG.md`, `LICENSE`.
 - Wrappers: `PREFIX/bin/tcpdump-logger` (CLI/TUI/analyzer; `--version` prints
-  `tcpdump-logger 1.2.0`) and `PREFIX/bin/tcpdump-logger-web` (dashboard; captures default to
+  `tcpdump-logger 1.2.1`) and `PREFIX/bin/tcpdump-logger-web` (dashboard; captures default to
   `$PWD/captures` unless `TCDUMP_CAPTURE_DIR` is set). Re-running upgrades in place.
 - Uninstall: `./scripts/uninstall.sh [--prefix DIR] [--dry-run] [--purge]` removes only wrappers
   carrying the generated marker and the lib directory; `.pcap` files are never touched.
-  `--purge` also removes the state directory (sessions + audit log). Safe to run twice.
+  `--purge` also removes the state directory (sessions + audit log); it refuses unsafe
+  targets such as `/`, `$HOME`, the temp root or the current directory. Safe to run twice.
 
 ## Unified tool: `src/logger.sh`
 
@@ -134,7 +135,7 @@ and agent-driven workflows:
 ### Agent-ready CLI (`--version`, JSON plans, exit codes)
 
 ```bash
-./src/logger.sh --version                                  # logger.sh 1.2.0
+./src/logger.sh --version                                  # logger.sh 1.2.1
 ./src/logger.sh --dry-run --preset dns -f "host 8.8.8.8" --output-format json
 ```
 

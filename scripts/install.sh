@@ -201,14 +201,24 @@ EOF
     say "installed $BIN_DIR/$name"
 }
 
+# Quote a value for literal inclusion in a generated bash wrapper. The install
+# prefix can contain $, backticks, quotes or spaces; embedding it in double
+# quotes would execute command substitutions when the wrapper runs.
+sh_single_quote() {
+    local s="$1"
+    printf "'%s'" "${s//\'/\'\\\'\'}"
+}
+
+LOGGER_QUOTED="$(sh_single_quote "$SRC_DIR/logger.sh")"
+
 write_wrapper "$BIN_DIR/tcpdump-logger" "tcpdump-logger" \
 "export TCDUMP_PROG_NAME=\"\${TCDUMP_PROG_NAME:-tcpdump-logger}\"
-exec \"$SRC_DIR/logger.sh\" \"\$@\""
+exec $LOGGER_QUOTED \"\$@\""
 
 write_wrapper "$BIN_DIR/tcpdump-logger-web" "tcpdump-logger-web" \
 "export TCDUMP_PROG_NAME=\"\${TCDUMP_PROG_NAME:-tcpdump-logger-web}\"
 export TCDUMP_CAPTURE_DIR=\"\${TCDUMP_CAPTURE_DIR:-\$PWD/captures}\"
-exec \"$SRC_DIR/logger.sh\" --web \"\$@\""
+exec $LOGGER_QUOTED --web \"\$@\""
 
 # ---------------------------------------------------------------------------
 # Optional: tcpdump package

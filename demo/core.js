@@ -231,6 +231,9 @@
     const filter = $('f-filter').value.trim();
     if (filter.length > 300) throw new Error('filter must be at most 300 characters');
     if (/[\x00-\x1f\x7f]/.test(filter)) throw new Error('filter must not contain control characters');
+    if (filter.split(/\s+/).some((word) => word.startsWith('-'))) {
+      throw new Error("filter must not contain tcpdump options (tokens starting with '-')");
+    }
 
     let output = $('f-output').value.trim();
     if (!output) throw new Error('output file name is required');

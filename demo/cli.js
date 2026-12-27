@@ -292,6 +292,11 @@
       }
       return;
     }
+    const badFilterWord = (parsed.cfg.filter || '').split(/\s+/).find((word) => word.startsWith('-'));
+    if (badFilterWord) {
+      push(`error: filter must not contain tcpdump options (token starting with '-'): ${badFilterWord}`, 'cli-err');
+      return;
+    }
     if (parsed.cfg.preset && !Object.prototype.hasOwnProperty.call(D.PRESET_FILTERS, parsed.cfg.preset)) {
       push(`error: unknown preset '${parsed.cfg.preset}' (available: ssh, http, https, http-https, dns)`, 'cli-err');
       return;

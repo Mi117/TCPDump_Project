@@ -99,8 +99,70 @@ remove_path() {
     fi
 }
 
+normalize_path() {
+    local p="$1"
+    [ -n "$p" ] || return 1
+    case "$p" in
+        /*) ;;
+        *) p="$PWD/$p" ;;
+    esac
+    if command -v realpath >/dev/null 2>&1; then
+        realpath -m -- "$p" 2>/dev/null || printf '%s' "$p"
+    else
+        printf '%s' "$p"
+    fi
+}
+
+# --purge deletes STATE_DIR recursively. TCDUMP_STATE_DIR is environment
+# controlled, so refuse roots and shared directories that would turn --purge
+# into deleting the filesystem, $HOME, /tmp, the current directory, etc.
+guard_purge_state_dir() {
+    local target stripped candidate home_dir xdg_dir tmp_dir norm_pwd
+    target="$(normalize_path "$STATE_DIR")" || die "--purge: state directory is empty"
+    [ -n "$target" ] || die "--purge: cannot resolve state directory"
+    if [ "$target" = "/" ]; then
+        die "refusing to purge state directory '/' (set TCDUMP_STATE_DIR to the toolkit state directory)"
+    fi
+    stripped="${target#/}"
+    case "$stripped" in
+        */*) ;;
+        *) die "refusing to purge top-level directory: $target" ;;
+    esac
+    if [ -n "${HOME:-}" ]; then
+        home_dir="$(normalize_path "$HOME")"
+        for candidate in "$home_dir" "$home_dir/.local" "$home_dir/.local/state"; do
+            if [ "$target" = "$candidate" ]; then
+                die "refusing to purge $target (not a toolkit state directory)"
+            fi
+        done
+    fi
+    if [ -n "${XDG_STATE_HOME:-}" ]; then
+        xdg_dir="$(normalize_path "$XDG_STATE_HOME")"
+        if [ "$target" = "$xdg_dir" ]; then
+            die "refusing to purge $target (XDG_STATE_HOME root)"
+        fi
+    fi
+    tmp_dir="$(normalize_path "${TMPDIR:-/tmp}")"
+    if [ -n "$tmp_dir" ] && [ "$target" = "$tmp_dir" ]; then
+        die "refusing to purge temporary directory root $target"
+    fi
+    if [ "$target" = "/tmp" ]; then
+        die "refusing to purge /tmp"
+    fi
+    norm_pwd="$(normalize_path "$PWD")"
+    if [ "$target" = "$norm_pwd" ]; then
+        die "refusing to purge the current working directory: $target"
+    fi
+    STATE_DIR="$target"
+}
+
 if [ "$PREFIX" = "/" ] || [ "$LIB_DIR" = "/lib/tcpdump-toolkit" ]; then
     die "refusing to uninstall with --prefix /"
+fi
+# Validate the --purge target before removing anything so a refused purge
+# never leaves a half-uninstalled tree behind.
+if [ "$PURGE" -eq 1 ]; then
+    guard_purge_state_dir
 fi
 
 say "prefix: $PREFIX"

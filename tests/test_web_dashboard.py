@@ -317,6 +317,8 @@ class DashboardTests(unittest.TestCase):
             ({"stats_interval": "x"}, "stats_interval"),
             ({"filter": "a" * 301}, "filter"),
             ({"filter": "host 1.2.3.4\nrm -rf /"}, "control"),
+            ({"filter": "-Z root -r /etc/hosts"}, "tcpdump options"),
+            ({"filter": "port 80 -z sh"}, "tcpdump options"),
             ({"ssl_keys": "/tmp/k\nrm"}, "control"),
             ({"overwrite": "yes"}, "overwrite"),
             ({"filter": 123}, "string"),
@@ -788,6 +790,7 @@ class DashboardTests(unittest.TestCase):
             self.assertNotIn(csrf, raw_text)
             if os.name == "posix":
                 self.assertEqual(audit.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(audit.parent.stat().st_mode & 0o777, 0o700)
 
             # GET /api/audit?limit=N returns the tail of the JSONL file.
             all_events = read_events()

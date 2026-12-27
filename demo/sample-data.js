@@ -30,7 +30,7 @@
     { name: 'lo', label: '4.lo [Up, Loopback]' },
   ]);
 
-  const VERSION = '1.2.0';
+  const VERSION = '1.2.1';
 
   const HELP_TEXT = `Usage: logger.sh [OPTIONS]
 

@@ -69,7 +69,7 @@ def _read_version() -> str:
             return value
     except OSError:
         pass
-    return "1.2.0"
+    return "1.2.1"
 
 
 def _default_state_root() -> Path:
@@ -246,7 +246,20 @@ class Dashboard:
         line = json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n"
         try:
             with self.audit_lock:
-                self.audit_log.parent.mkdir(parents=True, exist_ok=True)
+                parent = self.audit_log.parent
+                missing = []
+                probe = parent
+                while not probe.exists() and probe != probe.parent:
+                    missing.append(probe)
+                    probe = probe.parent
+                parent.mkdir(parents=True, exist_ok=True)
+                # Tighten only directories created here; existing parents keep
+                # the permissions the user chose for them.
+                for created in reversed(missing):
+                    try:
+                        os.chmod(created, 0o700)
+                    except OSError:
+                        pass
                 fd = os.open(str(self.audit_log), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
                 try:
                     os.write(fd, line.encode("utf-8"))
@@ -328,6 +341,8 @@ class Dashboard:
             raise ApiError(400, f"unknown preset '{preset}' (available: {allowed})")
 
         filter_expr = _validate_text_field("filter", payload.get("filter"), LIMITS["filter"])
+        if any(word.startswith("-") for word in filter_expr.split()):
+            raise ApiError(400, "filter must not contain tcpdump options (tokens starting with '-')")
         output = _clean_output_name(payload.get("output", DEFAULTS["output"]))
         output_path = (self.capture_dir / output).resolve()
         if output_path.parent != self.capture_dir:

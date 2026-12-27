@@ -23,7 +23,7 @@ SELF_ABS="$LOGGER_DIR/$(basename "$0")"
 PROG="${TCDUMP_PROG_NAME:-$(basename "$0")}"
 VERSION="$(cat "$LOGGER_DIR/../VERSION" 2>/dev/null || true)"
 VERSION="${VERSION//[[:space:]]/}"
-[ -n "$VERSION" ] || VERSION="1.2.0"
+[ -n "$VERSION" ] || VERSION="1.2.1"
 
 EX_OK=0
 EX_USAGE=2
@@ -148,6 +148,7 @@ ALERTS_FILE=""
 EVIDENCE_FILE=""
 EVIDENCE_DIR=""
 VERSION_ONLY=0
+filter_words=()
 ORIG_ARGS=("$@")
 
 die() {
@@ -172,15 +173,30 @@ validate_uint() {
 }
 
 json_escape() {
-    local s="$1"
-    s="${s//\\/\\\\}"
-    s="${s//\"/\\\"}"
-    s="${s//$'\b'/\\b}"
-    s="${s//$'\f'/\\f}"
-    s="${s//$'\t'/\\t}"
-    s="${s//$'\r'/\\r}"
-    s="${s//$'\n'/\\n}"
-    printf '%s' "$s"
+    local s="$1" out="" ch esc code i
+    local LC_ALL=C
+    for ((i = 0; i < ${#s}; i++)); do
+        ch="${s:i:1}"
+        case "$ch" in
+            '\') out+='\\' ;;
+            '"') out+='\"' ;;
+            $'\b') out+='\b' ;;
+            $'\f') out+='\f' ;;
+            $'\n') out+='\n' ;;
+            $'\r') out+='\r' ;;
+            $'\t') out+='\t' ;;
+            *)
+                printf -v code '%d' "'$ch"
+                if (( code < 32 || code == 127 )); then
+                    printf -v esc '\\u%04x' "$code"
+                    out+="$esc"
+                else
+                    out+="$ch"
+                fi
+                ;;
+        esac
+    done
+    printf '%s' "$out"
 }
 
 json_string_array() {
@@ -193,6 +209,25 @@ json_string_array() {
         first=0
     done
     printf '%s]' "$out"
+}
+
+# Reject filter words that tcpdump would parse as options. GNU getopt_long
+# permutes options past positional arguments, so a word such as -Z, -r, -w or
+# -z anywhere in the BPF expression would be interpreted by tcpdump (under
+# sudo) instead of being passed to the filter compiler.
+validate_filter() {
+    local expr="$1" word
+    local -a words=()
+    set -f
+    # shellcheck disable=SC2206 # filter is intentionally word-split (BPF syntax)
+    words=($expr)
+    set +f
+    (( ${#words[@]} > 0 )) || return 0
+    for word in "${words[@]}"; do
+        if [[ "$word" == -* ]]; then
+            die "$EX_USAGE" "filter must not contain tcpdump options (token starting with '-'): $word"
+        fi
+    done
 }
 
 preset_filter() {
@@ -273,7 +308,7 @@ audit_write() {
     fi
     path="$(audit_path)"
     dir="$(dirname "$path")"
-    mkdir -p "$dir" 2>/dev/null || return 0
+    ( umask 077; mkdir -p "$dir" ) 2>/dev/null || return 0
     ts="$(iso_utc_now)"
     user="${USER:-${LOGNAME:-}}"
     line="{\"ts\":\"$(json_escape "$ts")\",\"tool\":\"logger.sh\",\"version\":\"$(json_escape "$VERSION")\",\"action\":\"$(json_escape "$action")\",\"result\":\"$(json_escape "$result")\",\"user\":\"$(json_escape "$user")\""
@@ -517,6 +552,35 @@ session_status_name() {
     fi
 }
 
+session_json_uint() {
+    if [[ "$1" =~ ^[0-9]+$ ]]; then
+        printf '%s' "$1"
+    else
+        printf 'null'
+    fi
+}
+
+# Return the session argv JSON only when argv.json holds a JSON array of
+# strings; a missing, tampered or corrupt file becomes [] so --output-format
+# json always emits a valid document with an "argv" array.
+session_argv_json() {
+    local file="$1" content="" py
+    local json_array_re='^\[("([^"\\]|\\.)*"(,"([^"\\]|\\.)*")*)?\]$'
+    content="$(cat "$file" 2>/dev/null || true)"
+    content="${content#"${content%%[![:space:]]*}"}"
+    content="${content%"${content##*[![:space:]]}"}"
+    if [[ ! "$content" =~ $json_array_re ]]; then
+        printf '[]'
+        return 0
+    fi
+    if py="$(find_python 2>/dev/null)" &&
+        ! printf '%s' "$content" | "$py" -c 'import json, sys; raise SystemExit(0 if isinstance(json.load(sys.stdin), list) else 1)' >/dev/null 2>&1; then
+        printf '[]'
+        return 0
+    fi
+    printf '%s' "$content"
+}
+
 session_describe_json() {
     local dir="$1" name status pid started ended rc output log argv_json
     name="$(basename "$dir")"
@@ -527,10 +591,11 @@ session_describe_json() {
     rc="$(cat "$dir/exit_code" 2>/dev/null || true)"
     output="$(cat "$dir/output" 2>/dev/null || true)"
     log="$dir/session.log"
-    argv_json="$(cat "$dir/argv.json" 2>/dev/null || echo '[]')"
+    argv_json="$(session_argv_json "$dir/argv.json")"
     printf '{"name":"%s","status":"%s","pid":%s,"output":"%s","started_at":%s,"ended_at":%s,"exit_code":%s,"log":"%s","argv":%s}' \
-        "$(json_escape "$name")" "$status" "${pid:-null}" "$(json_escape "$output")" \
-        "${started:-null}" "${ended:-null}" "${rc:-null}" "$(json_escape "$log")" "$argv_json"
+        "$(json_escape "$name")" "$status" "$(session_json_uint "$pid")" "$(json_escape "$output")" \
+        "$(session_json_uint "$started")" "$(session_json_uint "$ended")" "$(session_json_uint "$rc")" \
+        "$(json_escape "$log")" "$argv_json"
 }
 
 session_describe_text() {
@@ -601,7 +666,8 @@ session_start_cmd() {
         audit_args=(--audit-log "$(audit_path)")
     fi
 
-    mkdir -p "$dir"
+    ( umask 077; mkdir -p "$dir" )
+    chmod 700 "$(session_root_dir)" "$dir" 2>/dev/null || true
     printf '%s\n' "$(now_epoch)" > "$dir/started_at"
     printf '%s\n' "$output_abs" > "$dir/output"
     json_string_array "${child_args[@]}" > "$dir/argv.json"
@@ -861,6 +927,9 @@ fi
 if [ -n "$EVIDENCE_DIR" ] && [ -z "$EVIDENCE_FILE" ]; then
     die "$EX_USAGE" "--evidence-dir requires --evidence-bundle FILE"
 fi
+if [ -n "$FILTER" ]; then
+    validate_filter "$FILTER"
+fi
 
 # ---------------------------------------------------------------------------
 # Detection / evidence (Python helper)
@@ -968,6 +1037,7 @@ if [ -n "$PRESET" ]; then
     else
         FILTER="$PRESET_EXPR"
     fi
+    validate_filter "$FILTER"
     if (( DRY_RUN == 0 )) || [ "$OUTPUT_FORMAT" = "text" ]; then
         echo "[*] Preset: $PRESET -> $PRESET_EXPR"
     fi
@@ -1001,8 +1071,14 @@ if (( ROTATE_SIZE > 0 )); then
     cmd+=(-C "$ROTATE_SIZE")
 fi
 if [[ -n "$FILTER" ]]; then
-    # shellcheck disable=SC2206 # filter is intentionally word-split
-    cmd+=($FILTER)
+    filter_words=()
+    set -f
+    # shellcheck disable=SC2206 # filter is intentionally word-split (BPF syntax), never globbed
+    filter_words=($FILTER)
+    set +f
+    if (( ${#filter_words[@]} > 0 )); then
+        cmd+=("${filter_words[@]}")
+    fi
 fi
 
 if (( DRY_RUN == 1 )); then
