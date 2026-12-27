@@ -530,6 +530,7 @@ else
     FAILED=1
 fi
 expect_rc 2 "uninstall.sh --purge refuses STATE_DIR=\$HOME" env TCDUMP_STATE_DIR="$HOME" bash "$ROOT/scripts/uninstall.sh" --prefix "$TMP_PREFIX" --purge --dry-run
+# shellcheck disable=SC2016 # $1/$@ are expanded by the inner bash, not by the test shell
 expect_rc 2 "uninstall.sh --purge refuses STATE_DIR equal to the working directory" env TCDUMP_STATE_DIR="$TMP_WORKDIR" bash -c 'cd "$1" && shift && bash "$@"' _ "$TMP_WORKDIR" "$ROOT/scripts/uninstall.sh" --prefix "$TMP_PREFIX" --purge --dry-run
 
 TMP_PURGE_STATE="$(mktemp -d)"
